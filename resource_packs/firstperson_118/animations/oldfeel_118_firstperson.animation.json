@@ -1,0 +1,149 @@
+{
+  "format_version": "1.10.0",
+  "animations": {
+    "animation.player.first_person.breathing_bob": {
+      "loop": true,
+      "bones": {
+        "rightitem": {
+          "position": [
+            0.0,
+            "(variable.bob_animation * math.sin(q.life_time * 45.0) * 0.5) * (variable.attack_time <= 0.0 ? 1.0 : 0.0)",
+            0.0
+          ]
+        }
+      }
+    },
+    "animation.player.first_person.swap_item": {
+      "loop": true,
+      "bones": {
+        "leftarm": {
+          "position": [
+            0.0,
+            "(query.get_equipped_item_name('off_hand') == 'filled_map' || query.get_equipped_item_name('off_hand') == 'shield') ? 0.0 : -10.0 * (1.0 - variable.player_arm_height)",
+            0.0
+          ]
+        },
+        "rightarm": {
+          "position": [
+            0.0,
+            "-10.0 * (1.0 - variable.player_arm_height)",
+            0.0
+          ]
+        }
+      }
+    },
+    "animation.player.first_person.shield_block": {
+      "loop": true,
+      "bones": {
+        "leftarm": {
+          "position": [
+            0.0,
+            "(query.get_equipped_item_name('off_hand') == 'filled_map' || query.get_equipped_item_name('off_hand') == 'shield') ? 0.0 : -10.0 * (1.0 - variable.player_arm_height)",
+            0.0
+          ]
+        },
+        "rightarm": {
+          "position": [
+            0.0,
+            "-10.0 * (1.0 - variable.player_arm_height)",
+            0.0
+          ]
+        }
+      }
+    },
+    "animation.shield.wield_off_hand_first_person_blocking": {
+      "loop": "hold_on_last_frame",
+      "bones": {
+        "shield": {
+          "position": {
+            "0": [
+              "variable.off_hand_first_person_pos_x + 0.5",
+              "variable.off_hand_first_person_pos_y",
+              "variable.is_using_bow ? variable.off_hand_first_person_with_bow_pos_z : variable.off_hand_first_person_pos_z"
+            ],
+            "0.1": [
+              "variable.off_hand_first_person_pos_x + 0.5",
+              "variable.off_hand_first_person_pos_y + 4.2",
+              "variable.is_using_bow ? variable.off_hand_first_person_with_bow_pos_z : variable.off_hand_first_person_pos_z + 1.5"
+            ]
+          },
+          "rotation": [
+            "variable.off_hand_first_person_rot_x",
+            "variable.off_hand_first_person_rot_y",
+            "variable.off_hand_first_person_rot_z + 10.0"
+          ]
+        }
+      }
+    },
+    "animation.shield.wield_main_hand_first_person_blocking": {
+      "loop": "hold_on_last_frame",
+      "bones": {
+        "shield": {
+          "position": {
+            "0": [
+              "variable.main_hand_first_person_pos_x - 2",
+              "variable.main_hand_first_person_pos_y",
+              "variable.main_hand_first_person_pos_z"
+            ],
+            "0.1": [
+              "variable.main_hand_first_person_pos_x - 2",
+              "variable.main_hand_first_person_pos_y - 3",
+              "variable.main_hand_first_person_pos_z - 2"
+            ]
+          },
+          "rotation": [
+            "variable.main_hand_first_person_rot_x",
+            "variable.main_hand_first_person_rot_y - 12.0",
+            "variable.main_hand_first_person_rot_z"
+          ]
+        }
+      }
+    },
+    "animation.bow.wield": {
+      "loop": true,
+      "bones": {
+        "rightitem": {
+          "position": [
+            "c.is_first_person ? -5.5 : 0.5",
+            "c.is_first_person ? (-3.0 + math.sin(q.life_time * 1000.0 * 1.3) * 0.1) : -2.5",
+            "c.is_first_person ? -3.0 : 1.0"
+          ],
+          "rotation": [
+            "c.is_first_person ? 38.0 : 0.0",
+            "c.is_first_person ? -120.0 : 0.0",
+            "c.is_first_person ? -63.0 : 0.0"
+          ]
+        }
+      }
+    },
+    "animation.bow.wield_first_person_pull": {
+      "loop": true,
+      "bones": {
+        "rightitem": {
+          "position": [
+            -1.5,
+            "math.sin(q.life_time * 1000.0 * 1.3) * 0.1 - math.sin(q.life_time * 45.0) * 0.5 + 2.5",
+            -4.8
+          ],
+          "rotation": [
+            -53.0,
+            8.0,
+            35.0
+          ]
+        }
+      }
+    },
+    "animation.crossbow.wield_first_person_pull": {
+      "loop": true,
+      "bones": {
+        "rightitem": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    }
+  }
+}

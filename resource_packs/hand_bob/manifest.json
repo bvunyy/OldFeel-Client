@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel: 1.16 hand bob",
+    "description": "1.16.20 hand bob also with View Bobbing ON (the game only bobs the hand with it OFF). Only changes first_person.base_pose.",
+    "uuid": "90975c36-92a8-4d7b-bc61-f111eca9194c",
+    "version": [
+      3,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "f28cebd7-c3e8-4eb0-9292-c821de83ed2e",
+      "version": [
+        3,
+        0,
+        0
+      ]
+    }
+  ]
+}

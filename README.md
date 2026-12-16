@@ -1,0 +1,250 @@
+# OldFeel
+
+Visual-only mod for Minecraft Bedrock on Windows (GDK) that brings back the 1.16 / 1.18 feel:
+
+| Part | What it does | How |
+|---|---|---|
+| `OldFeel_1.16_hand_bob.mcpack` | 1.16.20 walking hand bob, also with View Bobbing **on** | resource pack |
+| `OldFeel_1.16_swing.mcpack` | 1.16 arm swing when holding an item, no idle breathing bob | resource pack |
+| `OldFeel_1.18_look.mcpack` | 1.18.2 textures where Mojang redrew them since, 1.18 crit/totem/item-break particles, 1.18 fog | resource pack |
+| `OldFeel.dll` | old-style hurt camera: tilt size, length and direction you choose | injected DLL |
+
+The packs and the DLL are independent: use either or both. The packs only override animations
+(no controllers), so they also work on servers with their own packs, e.g. The Hive.
+
+## Licence and credits
+OldFeel is free software under the **GNU GPL v3** (see `LICENSE`).
+- **ESTN Shaders**: Copyright (C) 2020 FlameRender Studios (Eldeston), GPL-3.0,
+  https://github.com/Eldeston/ESTN-Shaders. `shaders/estn/` is a port of it to RenderDragon.
+  Its author asks that it is not reposted on McpeDL.
+- **MinHook** (BSD 2-Clause, Tsuda Kageyu), downloaded by CMake at configure time.
+- Minecraft textures in `resource_packs/look_118` and `client_packs` are © Mojang / Microsoft.
+  OldFeel is not affiliated with or endorsed by Mojang or Microsoft. No game binaries or shader
+  files from the game are included: the client builds the shader files on each player's PC from
+  their own game.
+
+## Building
+Windows, Visual Studio 2022 (or its Build Tools) with the C++ workload, CMake 3.20+:
+
+    cmake -S . -B build -A x64
+    cmake --build build --config Release
+
+The result is `build\Release\OldFeelClient.exe`, a single exe with the DLL, packs and shader kits
+inside. Rebuilding the shader kits (`tools/build_estn.py`, `tools/build_sky.py`) also needs
+Python 3, the Windows SDK (`dxc.exe`, `dxil.dll`) and the game installed.
+
+## The client (recommended)
+`build\Release\OldFeelClient.exe` does everything from one window; nothing to import by hand.
+Keep the whole `build\Release` folder together (client, `OldFeel.dll`, `config.ini`, `packs\`).
+
+- **Visuals** (hand bob normal / for the Java 1.7 Animations pack, item swing, 1.18 first person,
+  1.18 look, 1.18 sky, stronger hurt colour) + **Apply visuals** (game closed): copies the client's packs into
+  `%APPDATA%\Minecraft Bedrock\Users\Shared\games\com.mojang\development_resource_packs\OldFeel_*`
+  and makes the chosen ones the top entries of the selected profile's
+  `global_resource_packs.json` (last-used profile by default). Every other pack entry is kept as it
+  was (subpack choices included); manually imported OldFeel packs are switched off there (not
+  deleted); a backup is written as `global_resource_packs.json.oldfeel_backup`.
+- **Hurt camera**: every setting as checkbox / slider / dropdown, written to `config.ini` at once,
+  so the injected DLL applies it live.
+- **Play**: starts Minecraft (`minecraft:` link), waits for it and injects the DLL.
+  **Inject into running game**: for a game you started yourself.
+
+The client's packs (`client_packs\`, copied to `packs\` on build) are the same as the
+`.mcpack` files below but with their own fixed IDs and "OldFeel Client:" names, so they never
+clash with packs imported by hand. `test\packs_test.cpp` runs the pack logic against a fake
+Users folder (`OLDFEEL_USERS_DIR`).
+
+## Resource packs
+Double-click a `.mcpack` to import it, then activate it under Settings > Global Resources.
+
+**With the "Java 1.7 Animations" pack (ambient, v2.5.1):** use `OldFeel_1.16_hand_bob_JavaAnims.mcpack`
+instead of the normal hand-bob pack, and put it ABOVE the Java pack. That pack drops the
+first-person walk animation and never updates `v.hand_bob`, so this version computes its own
+smoothed bob amount (same formula as vanilla) inside `first_person.base_pose` (the Java pack's
+`base_pose` is identical to vanilla's, so nothing of it is lost) and bobs with View Bobbing on
+and off. If it shows no bob, use the `_simple` fallback (no smoothing variable). The OldFeel
+swing pack has no effect with the Java pack (its controller doesn't use those animations).
+Sources are in `resource_packs/`. Rules learned the hard way: never ship an animation with an
+empty `"bones": {}` (Minecraft drops the whole file), and give a pack new UUIDs when its
+structure changes (Minecraft caches packs by UUID).
+
+## Hurt camera DLL
+
+### Build
+Needs Visual Studio 2022 Build Tools (C++ workload) and CMake. MinHook is downloaded at configure time.
+
+    cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+    cmake --build build --config Release
+
+Output in `build/Release`: `OldFeel.dll`, `OldFeelLauncher.exe`, and `config.ini` (copied only
+if there isn't one yet, so a rebuild never overwrites your tuning). Close Minecraft before
+rebuilding: the game locks the loaded DLL.
+
+### Run
+Start Minecraft, then `build\Release\OldFeelLauncher.exe` (or the other way round: the launcher
+waits for the game). `build\Release\OldFeel.log` says whether both hurtcam hooks attached.
+Visual only, but servers may still ban injected clients: check their rules.
+
+### Settings (`build\Release\config.ini`, applied live within ~2 s)
+| Key | Meaning | Tuned value |
+|---|---|---|
+| `hurtcam` | 1 = OldFeel draws the hurt tilt, 0 = the game's own | 1 |
+| `hurtcam_strength` | 1.0 = classic 14 deg | 0.5 |
+| `hurtcam_duration_ms` | length of one tilt (classic 500) | 500 |
+| `hurtcam_dir_mode` | 0 same side, 1 random left/right, 2 toward the attacker (nods), 3 fixed angle, 4 attacker side + dip | 4 |
+| `hurtcam_dir_deg` | mode 3: 0 lean left, 180 lean right, -90 dip | -20 |
+| `hurtcam_dip_deg` | mode 4: 0 pure roll ... 90 pure dip | 75 |
+| `hurtcam_dir_flip` | modes 2/4: swap left and right | 0 |
+| `hurtcam_pitch_flip` | mode 2: swap front and back (1 = front hits dip down, 1.18-style) | 0 |
+| `hurtcam_paths` | 3 screen + hand/sword (like the game), 1 screen only, 2 hand/sword only | 3 |
+| `diag` / `diag_dump` | log hits / raw camera data to `OldFeel.log` | 0 / 0 |
+
+Presets in `presets/` (copy one over `build\Release\config.ini`): `tuned_default.ini` (the
+above), `my_8deg_dip.ini` (pure 8 deg dip), `video_14lean_4dip.ini` (14 deg lean + 4 deg dip,
+from the 1.18 footage).
+
+Keep the in-game **Damage Tilt** slider above ~20%: the DLL uses the game's tilt to notice hits,
+so at 0% it never triggers. Its size is set by `hurtcam_strength`, not the slider.
+
+### How it works
+The game applies its hurt tilt in two functions: a quaternion path (the camera object = the
+world view, which the game also copies into the player's look) and a matrix path (the
+first-person hand / held item). Both are hooked (`src/hooks/hurtcam.cpp`). The game's tilt is only used as the hit trigger and to
+spot the death tilt (left alone); OldFeel then draws the classic curve
+`14 deg * strength * sin(f^4 * pi)` itself (`src/hurttilt.cpp`). For the attacker's side it reads
+the knockback from the camera position (camera object `+0x40`). Full story and all numbers:
+`docs/ANALYSIS.md`.
+
+### After a game update
+If `OldFeel.log` says `signature not found`, the hurtcam functions moved:
+1. `re\run_ghidra.ps1 -Exe "<...>\Minecraft.Windows.exe" -Name current -Extra "consts:-14/14/32768/40/8000/200:3:hurtdeg"`
+   lists the functions that load the hurtcam constants (needs Ghidra 12.2 + JDK 25; see the
+   script header).
+2. Take the first ~20-48 bytes of each hit (the one with `-14`: matrix path; with `14` and
+   0.5 half-angles: quaternion path), check they're unique in `.text`, and put them in
+   `SIG_A` / `SIG_B` in `src/hooks/hurtcam.cpp`.
+3. If the camera object layout changed, `diag_dump=1` logs it; position was `+0x40`.
+
+## Repository layout
+| Path | |
+|---|---|
+| `src/` | DLL: `dllmain`, `config`, `log`, `sigscan`, `rotation` (math), `hurttilt` (the tilt), `hooks/hurtcam` |
+| `launcher/` | injector (`LoadLibraryW` via `CreateRemoteThread`) |
+| `resource_packs/`, `*.mcpack` | the two packs |
+| `presets/` | config presets |
+| `re/` | reverse-engineering tools (Ghidra script + runner, log analyzer), dumps and test logs |
+| `docs/ANALYSIS.md` | findings: versions, functions, constants, tests |
+
+## 1.18 first person / 1.18 sky (built by tools/build_118_extras.py)
+Rebuild: `python -I tools/build_118_extras.py <1.18.2 data/resource_packs> <game data/resource_packs>`,
+then `python -I tools/make_client_packs.py` (client copies + all `.mcpack` files), then build.
+
+- **1.18 first person** (`OldFeel_1.18_first_person.mcpack`, animation overrides only): idle breathing
+  bob pauses while you swing; item-swap dip on the offhand follows the main hand again (also while
+  blocking); shield block raise at 1.18 heights; bow draw shake from the start of the draw (now only
+  at full charge); no crossbow charge shake (added after 1.18).
+- **1.18 sky** (`OldFeel_1.18_sky.mcpack`): the 1.18 cloud layout (changed in 1.21.90) and the 70 1.18
+  fog files (fog colour / sky tint per biome). Moved out of the 1.18 look pack (now v1.2.0, which
+  also halves the third-person attack body twist: the engine doubled it from x5 to x10).
+- Throwing snowballs / pearls / eggs uses the normal item swing, unchanged since 1.18 in the pack
+  files (and covered by the 1.16 swing). What did change is engine-side: since 1.21.100 thrown items
+  are drawn slightly higher in first person. Sky colours themselves are still worked out by the
+  engine from biome temperature, as in 1.18 (only the new pale garden / dappled forest / End set one).
+
+## Fix custom skies in my packs (client/skyfix.cpp)
+Today's renderer draws pack skies (`textures/environment/overworld_cubemap/cubemap_0..5.png`) with the
+cube shifted vertically, so skies made for Java / the old renderer sit too high and look stretched
+(MCPE-164447, closed "Won't Fix"; the community shader fix only worked on 1.20.70). With the box
+ticked, **Apply visuals** finds the highest active global pack with a sky, re-draws its six faces so
+that what you see through the shifted cube is the original sky, and switches that copy on above
+everything as "OldFeel Client: sky fix" (development_resource_packs\OldFeel_skyfix). The pack itself
+is untouched. Side effect: the menu background (same images) moves by the same amount.
+- **Sky shift** = how far the game shifts the cube, in half-cube units (+ = drawn too high).
+  Measure it with `OldFeel_sky_measuring_test.mcpack`: put it on top, Vibrant Visuals off, run
+  `/tp @s ~ ~ ~ ~ 0` in a world with cheats, read the number of the line under the crosshair
+  (each number labels the line just below it; orange lines between are 0.01 steps).
+- Face layout (0 front, 1 right, 2 back, 3 left, 4 up, 5 down) checked against 40 installed packs'
+  seams with `sky_test layout`. `sky_test fix <in> <out> <shift>` re-draws one cubemap by hand.
+
+## ESTN shaders on RenderDragon (client checkbox "ESTN shaders")
+ESTN Shaders (Eldeston) was written for the old engine, whose shader source packs no longer load.
+OldFeel ports it to RenderDragon's compiled shaders and swaps them in at load time:
+- `tools/materialbin.py` reads / patches `.material.bin` (format 26, byte-exact round trip on 157
+  of the game's 158 files); `tools/shaderdump.py` dumps a material's interface and disassembly.
+- `shaders/estn/*.hlsl`: Sky, SunMoon, Stars, Clouds, RenderChunk (terrain). Each keeps the game
+  shader's constant layout, vertex inputs, output and bindings; RenderChunk transcribes the game's
+  own variants (unpacking, fog, tint mask, alpha test, dithered fade, seasons, depth-only) and adds
+  ESTN's waving plants, water waves and noise, torch light, shadows, emissive glow, tone map,
+  atmospheric fog and sun beams. Settings are the #defines at the top of each file.
+- `tools/shaderbuild.py` compiles every Direct3D build (SM4.0/5.0 with d3dcompiler_47, SM6.0/6.5 with
+  the Windows SDK's dxc + dxil.dll signing), checks each against the game's shader (vertex inputs,
+  fragment output, bindings) and its own stages against each other, and writes `shaders/out`.
+  `python tools/build_estn.py` rebuilds all five; run it after a Minecraft update, then build.
+- The DLL (`src/hooks/shaderswap.cpp`, config `shaders=1`, `shaders_set=estn`) intercepts the game
+  opening `renderer/materials/<Name>.material.bin` and hands it `shaders/estn/<Name>.material.bin`,
+  but only while the game's file still matches the fingerprint the set was built from
+  (`<Name>.material.bin.src`); otherwise the game's own shader is used and OldFeel.log says to
+  rebuild. Every material open is logged. Takes effect on the next game start (Play injects ~0.3 s
+  after launch so the swap is in before materials load).
+- Not available to the new engine's shaders, so approximated: rain in the sky (from how grey it is),
+  sun vs moon (texture colour), star twinkle (fixed). Vibrant Visuals uses other materials: leave it off.
+- The built files derive from Mojang's materials: keep them on this PC, don't share them.
+
+## Giving the client to someone
+`OldFeelClient.exe` is self-contained: it carries OldFeel.dll and the packs (embedded at build time
+via tools/bundle.cpp + client/embedded.rc.in) and on start unpacks whatever is missing or differs
+next to itself (`OldFeel.dll`, `packs\`); the status line says what it installed. A DLL in use by
+the running game is left alone. Apply visuals then imports the packs into the game. Not shipped:
+`config.ini` (settings; defaults are used) and the ESTN shaders (built per PC from Mojang's files;
+the checkbox is greyed out until tools/build_estn.py has been run there).
+
+## ESTN for every player (shader kit)
+`python tools/build_estn.py` also writes `shaders/kit/estn.kit`: only OldFeel's own compiled
+bytecode (108 unique shaders for 384 slots), keyed by shader slot plus a hash of the game code each
+slot replaces. No Mojang data is in it. The kit is embedded in the client (IDR_ESTN_KIT).
+When "ESTN shaders" is ticked, and again before Play, the client (`client/estn.cpp`, a C++ port of
+the patcher) finds the game (remembered from the running process, else X:\XboxGames\Minecraft for
+Windows*\Content on any drive), reads the player's own `.material.bin` files and splices the kit in,
+writing `shaders\estn\` next to the DLL with fingerprints.
+
+Other game versions (kit format 4, 2026-12-16; kits built on 1.26.71.1): a slot takes our code when
+it holds exactly the game code and uniform table the kit was built against, or, when they differ,
+when what our code relies on is unchanged: every uniform / sampler of the original table at the same
+place, our vertex inputs fed (by semantic), the same fragment outputs (DXBC/DXIL ISGN/OSGN chunks),
+and room after the game's constants for added uniforms (sky FogColor). A variant's vertex and
+fragment shader go together; variants that don't fit keep the game's own, and the status line says
+how many. Checked with `tools/fake_versions.py` (fake Content folders): changed bytecode with the
+same interface takes everything (output identical); FogColor moved in RenderChunk Opaque keeps
+exactly those 64 slots stock; a constant added where the sky's FogColor goes keeps LegacyCubemap
+stock. `OLDFEEL_KIT_IGNORE_HASH=1` sends every slot through the interface check: on 1.26.71.1 the
+output is identical to the exact-match one. NOT checked against a real other game version.
+After a Minecraft update: run tools/build_estn.py, rebuild, hand out the new OldFeelClient.exe.
+Test switch: `OldFeelClient.exe --prepare-estn <out dir> [game Content dir]` (writes status.txt).
+(This replaces the per-PC note above: the checkbox is now available wherever the client has a kit.)
+
+## Sky shader (LegacyCubemap) — "Fix custom skies" prefers it
+`shaders/sky/LegacyCubemap.hlsl`, built by `python tools/build_sky.py` into `shaders/kit/sky.kit`
+(embedded as IDR_SKY_KIT; the client writes `shaders\sky\` from the player's own game file; DLL
+config `sky_shader=1`, set by Apply visuals when it works, else the image re-draw fallback is used).
+- Height: in game (CubemapRotation[0].z == 0, i.e. not the rotating menu panorama) the cube moves up
+  0.205, RenderDragonCubemapFix's offset that matches Java. The Sky shift slider only matters for
+  the image fallback.
+- Four-sky sheets (Luz and other old-engine sky packs: 2x2 day / night / sunset / blank white per
+  face, chosen by the pack's own legacy shader): detected per face from the white quarter, and
+  day / sunset / night blended like those packs did, from FogColor. The sky cube material gets no
+  FogColor, so the build appends a FogColor entry to each fragment shader's bgfx uniform table
+  (kit v3 carries table additions + the new constant buffer size); bgfx keeps uniform values
+  between draws, so it reads the value last set for the sky / terrain. Zero = day sky.
+  Verified in game 2026-12-14 with Luz [16x] (OldFeel.log: legacycubemap -> OldFeel sky shader).
+- Checked: client output byte-identical to the Python build; FogColor offsets verified per pass.
+
+## Stop Microsoft Store auto-updates (client checkbox)
+Game updates break the hurtcam signatures and the shader kits, so the client can turn off Store
+auto-updates: Group Policy "Turn off Automatic Download and Install of updates" =
+`HKLM\SOFTWARE\Policies\Microsoft\WindowsStore\AutoDownload` = 2. Machine-wide (all Store apps, including
+their security fixes), needs admin: the client re-runs itself elevated (`--store-autoupdate off|on`,
+Windows' UAC prompt). The value it replaced is kept in `OldFeelPrevAutoDownload`, and unticking
+restores exactly that (or removes the policy if there was none). The checkbox shows the real
+registry state. The Xbox app has its own automatic-updates setting: turn that off too (some users
+report it updating games anyway). Updating stays possible by hand in the Store / Xbox app.
+`client/storeupdates.cpp`; `test/store_test.cpp` checks it against HKCU\Software\OldFeelTest.

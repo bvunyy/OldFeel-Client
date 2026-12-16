@@ -1,0 +1,14 @@
+# build output (the tuned config.ini lives in build/Release too)
+build/
+out/
+.vs/
+# Ghidra / Python leftovers
+__pycache__/
+*.pyc
+# runtime log written next to the DLL
+OldFeel.log
+# private: game-binary dumps, test logs, and anything built from Mojang's own files
+re/
+shaders/out_sky/
+# release files (attached to GitHub releases instead)
+/*.mcpack

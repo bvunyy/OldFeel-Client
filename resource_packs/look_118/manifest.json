@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel: 1.18 look",
+    "description": "1.18.2 textures where Mojang redrew them since (252), 1.18 crit / totem / item-break particles, 1.18 third-person movement animations and attack twist. Visual only. (Fog and clouds: the 1.18 sky pack.)",
+    "uuid": "07298cc6-9c14-4e92-9b03-dc403fb2bdf8",
+    "version": [
+      1,
+      2,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "15a84d0a-a938-4c33-bc39-f36a713d3614",
+      "version": [
+        1,
+        2,
+        0
+      ]
+    }
+  ]
+}

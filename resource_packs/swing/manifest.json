@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel: 1.16 swing",
+    "description": "1.16 arm swing when holding an item, no idle breathing bob.",
+    "uuid": "fa9764bd-39a8-4aed-bd29-78b2fc1284b6",
+    "version": [
+      3,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "cbc998d6-1d7e-47e5-a84e-b29c4e14def2",
+      "version": [
+        3,
+        0,
+        0
+      ]
+    }
+  ]
+}

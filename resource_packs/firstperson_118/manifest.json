@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel: 1.18 first person",
+    "description": "1.18 first-person details: idle bob pauses while swinging, 1.18 item-swap dip, shield raise, bow shake, no crossbow charge shake. Visual only.",
+    "uuid": "c5f0a2e4-118f-4f00-9a11-0f1d0e1d4c21",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "c5f0a2e4-118f-4f00-9a11-0f1d0e1d4c22",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ]
+}

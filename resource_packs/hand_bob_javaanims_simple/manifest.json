@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel: 1.16 hand bob (Java Anims, simple)",
+    "description": "Fallback: same bob without smoothing. Use only if the main Java Anims version shows no bob. Put ABOVE the Java Anims pack.",
+    "uuid": "e9371fe1-0d43-49b9-bc8c-cbedff95ec18",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "e6235b0c-a229-4bbf-a0ef-426c581479ad",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ]
+}

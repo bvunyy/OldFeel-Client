@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel Client: hand bob (Java Anims)",
+    "description": "1.16.20 walking hand bob for use with the Java 1.7 Animations pack (ambient). Put this ABOVE it in Global Resources. Bobs with View Bobbing on and off.",
+    "uuid": "d6becf45-cbeb-59cc-8021-d1d33b49e110",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "87483676-bf69-5627-b5dc-0ed3fbf31b37",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ]
+}

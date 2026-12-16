@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel: 1.18 sky",
+    "description": "1.18 clouds and 1.18 fog / sky tint per biome. Visual only.",
+    "uuid": "c5f0a2e4-118f-4f00-9a11-0f1d0e1d4c31",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "c5f0a2e4-118f-4f00-9a11-0f1d0e1d4c32",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ]
+}

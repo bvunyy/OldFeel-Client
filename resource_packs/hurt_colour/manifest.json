@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel: stronger hurt colour",
+    "description": "Stronger red hit flash on players (third person / other players): red at 80% opacity. Copies of today's player render controllers + is_hurt_color.",
+    "uuid": "6dd4c4ec-6f9d-48a0-ad2d-e9c068a45824",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "af9a42ee-c871-43de-9925-6830f7d69b22",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ]
+}
