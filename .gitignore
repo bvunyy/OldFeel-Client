@@ -8,7 +8,9 @@ __pycache__/
 # runtime log written next to the DLL
 OldFeel.log
 # private: game-binary dumps, test logs, and anything built from Mojang's own files
-re/
+re/*
+!re/scripts/
+!re/run_ghidra.ps1
 shaders/out_sky/
 # release files (attached to GitHub releases instead)
 /*.mcpack

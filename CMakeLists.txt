@@ -41,7 +41,9 @@ add_library(OldFeel SHARED
     src/rotation.cpp
     src/hurttilt.cpp
     src/overlay.cpp
-    src/hooks/hurtcam.cpp src/hooks/shaderswap.cpp src/hooks/vsync.cpp)
+    src/perf.cpp
+    src/profsig.cpp
+    src/hooks/hurtcam.cpp src/hooks/shaderswap.cpp src/hooks/vsync.cpp src/hooks/cull.cpp)
 target_include_directories(OldFeel PRIVATE src)
 target_link_libraries(OldFeel PRIVATE minhook dxgi d3d11 gdiplus)
 target_compile_definitions(OldFeel PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
@@ -81,7 +83,7 @@ add_custom_target(embed_files DEPENDS ${EMBED_DIR}/packs.bin ${EMBED_DIR}/OldFee
 configure_file(client/embedded.rc.in ${EMBED_DIR}/embedded.rc @ONLY)
 set_source_files_properties(${EMBED_DIR}/embedded.rc PROPERTIES OBJECT_DEPENDS "${EMBED_DIR}/packs.bin;${EMBED_DIR}/OldFeel.dll;${EMBED_DIR}/estn.kit;${EMBED_DIR}/sky.kit")
 
-add_executable(OldFeelClient WIN32 client/main.cpp client/ui.cpp client/ini.cpp client/packs.cpp client/skyfix.cpp client/embedded.cpp
+add_executable(OldFeelClient WIN32 client/main.cpp client/ui.cpp client/winperf.cpp client/ini.cpp client/packs.cpp client/skyfix.cpp client/embedded.cpp
     client/estn.cpp client/storeupdates.cpp shared/inject.cpp ${EMBED_DIR}/embedded.rc)
 target_compile_definitions(OldFeelClient PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_include_directories(OldFeelClient PRIVATE ${CMAKE_SOURCE_DIR}/client)
@@ -114,3 +116,6 @@ target_link_libraries(sky_test PRIVATE ole32 windowscodecs)
 add_executable(store_test test/store_test.cpp client/storeupdates.cpp)
 target_compile_definitions(store_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_link_libraries(store_test PRIVATE shell32 advapi32)
+
+# finder for game functions by profiler zone (used by the entity culling hook)
+add_executable(profsig_test test/profsig_test.cpp src/profsig.cpp)

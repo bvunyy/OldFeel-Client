@@ -49,6 +49,9 @@ static void readFile() {
             else if (k == "sky_shader")          g_cfg.skyShader = v == "1";
             else if (k == "vsync_off")           g_cfg.vsyncOff = v == "1";
             else if (k == "fps_counter")         g_cfg.fpsCounter = v == "1";
+            else if (k == "perf_boost")          g_cfg.perfBoost = v == "1";
+            else if (k == "perf_power")          g_cfg.perfPower = v == "1";
+            else if (k == "cull_entities")       g_cfg.cullEntities = v == "1";
             else if (k.rfind("client_", 0) == 0) {}   // the client app's own settings
             else logf("config: unknown key %s", k.c_str());
         } catch (...) {

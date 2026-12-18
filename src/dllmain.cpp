@@ -4,6 +4,7 @@
 #include "hooks/hooks.h"
 #include "log.h"
 #include "overlay.h"
+#include "perf.h"
 
 static HMODULE g_self = nullptr;
 
@@ -11,6 +12,7 @@ static DWORD WINAPI init(LPVOID) {
     logInit(g_self);
     logf("OldFeel loaded");
     loadConfig(g_self);
+    perfInit(g_self);
 
     if (MH_Initialize() != MH_OK) { logf("MH_Initialize failed"); return 0; }
 
@@ -27,6 +29,13 @@ static DWORD WINAPI init(LPVOID) {
 
     // Always install: with hurtcam=0 the hooks just pass through, so config.ini can switch the
     // hurtcam on and off live.
+    // Entity culling is unfinished (measuring only): its hook is made only when asked for.
+    if (g_cfg.cullEntities) {
+        int culled = installCull();
+        MH_EnableHook(MH_ALL_HOOKS);
+        logf("%d of 1 cull hook active (measuring only)", culled);
+    }
+
     int hooked = installHurtCam();
     MH_EnableHook(MH_ALL_HOOKS);
     logf("%d of 2 hurtcam hooks active (hurtcam=%d)", hooked, g_cfg.hurtcam);

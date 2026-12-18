@@ -16,6 +16,7 @@
 #include "storeupdates.h"
 #include "embedded_ids.h"
 #include "ui.h"
+#include "winperf.h"
 #include "../shared/inject.h"
 
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -26,8 +27,8 @@ static const wchar_t* GAME_EXE = L"Minecraft.Windows.exe";
 
 enum Id {
     ID_HANDBOB = 100, ID_HB_NORMAL, ID_HB_JAVA, ID_SWING, ID_LOOK, ID_HURTCOL, ID_FP118, ID_SKY118, ID_SKYFIX, ID_SKYSHIFT, ID_PROFILE, ID_APPLY,
-    ID_HC_ON = 200, ID_SHADERS, ID_STRENGTH, ID_DURATION, ID_MODE, ID_DIP, ID_ANGLE, ID_FRONTDIP, ID_FLIP, ID_PATHS, ID_VSYNC, ID_FPS,
-    ID_PLAY = 300, ID_INJECT, ID_STATUS, ID_NOUPDATE,
+    ID_HC_ON = 200, ID_SHADERS, ID_STRENGTH, ID_DURATION, ID_MODE, ID_DIP, ID_ANGLE, ID_FRONTDIP, ID_FLIP, ID_PATHS, ID_VSYNC, ID_FPS, ID_BOOST, ID_POWER, ID_CULL,
+    ID_PLAY = 300, ID_INJECT, ID_STATUS, ID_NOUPDATE, ID_GAMEBAR,
     TIMER_STATUS = 1, TIMER_WAITGAME = 2,
 };
 
@@ -41,7 +42,7 @@ struct App {
     bool loading = false;
 } g;
 
-static const wchar_t* VERSION = L"v1.1";
+static const wchar_t* VERSION = L"v1.2";
 
 // ---------------- helpers ----------------
 
@@ -88,6 +89,8 @@ static void saveHurtcam() {
     g.ini->set("shaders", checked(ID_SHADERS) ? "1" : "0");
     g.ini->set("vsync_off", checked(ID_VSYNC) ? "1" : "0");
     g.ini->set("fps_counter", checked(ID_FPS) ? "1" : "0");
+    g.ini->set("perf_boost", checked(ID_BOOST) ? "1" : "0");
+    g.ini->set("perf_power", checked(ID_POWER) ? "1" : "0");
     g.ini->setNum("hurtcam_strength", slider(ID_STRENGTH) / 100.0);
     g.ini->setNum("hurtcam_duration_ms", slider(ID_DURATION), 0);
     g.ini->setNum("hurtcam_dir_mode", comboSel(ID_MODE), 0);
@@ -230,6 +233,7 @@ static void play() {
 static void updateStatusLine() {
     if (g.waitTicks) return;   // the wait timer is talking
     DWORD pid = findProcess(GAME_EXE);
+    restorePowerModeIfGameGone(g.dir, pid != 0);                       // perf_power: the user's own mode again
     bool active = pid && isModuleLoaded(pid, L"OldFeel.dll");
     std::wstring s = pid ? (active ? L"Game running, OldFeel active." : L"Game running, OldFeel not injected yet.")
                          : L"Game not running.";
@@ -277,6 +281,9 @@ static void build() {
 
     ui::toggle(ID_FPS, tab(3), L"FPS counter", L"FPS, frame time and 1% low in the game's corner");
     ui::toggle(ID_VSYNC, tab(3), L"VSync off", L"Uncaps FPS; start the game with Play");
+    ui::toggle(ID_BOOST, tab(3), L"Priority boost", L"CPU and GPU priority, fast cores, 1 ms timer");
+    ui::toggle(ID_POWER, tab(3), L"Best performance power mode", L"Only while Minecraft runs; put back after");
+    ui::toggle(ID_GAMEBAR, tab(3), L"Turn off Game Bar capture", L"Background recording costs FPS; untick to undo");
     ui::toggle(ID_NOUPDATE, tab(3), L"Stop Microsoft Store auto-updates", L"Keeps Minecraft on this version; asks for admin");
 
     ui::footer(ID_PLAY, L"Play", ID_INJECT, L"Inject");
@@ -289,6 +296,9 @@ static void loadState() {
     check(ID_SHADERS, i.get("shaders", "0") == "1");
     check(ID_VSYNC, i.get("vsync_off", "0") == "1");
     check(ID_FPS, i.get("fps_counter", "0") == "1");
+    check(ID_BOOST, i.get("perf_boost", "0") == "1");
+    check(ID_POWER, i.get("perf_power", "0") == "1");
+    check(ID_GAMEBAR, gameBarCaptureOff());       // the real Windows state
     check(ID_NOUPDATE, storeAutoUpdatesBlocked());   // the real state, read from the registry
     ui::setValue(ID_STRENGTH, (int)(i.getNum("hurtcam_strength", 0.5) * 100 + 0.5));
     ui::setValue(ID_DURATION, (int)i.getNum("hurtcam_duration_ms", 500));
@@ -345,6 +355,26 @@ static void onEvent(int id, ui::Ev ev) {
             : L"Store auto-updates are back to how they were.");
         return;
     }
+    case ID_GAMEBAR:
+        if (checked(ID_GAMEBAR)) {
+            std::string prev = turnGameBarCaptureOff();
+            g.ini->load(); g.ini->set("client_prev_gamebar", prev); g.ini->save();
+            setStatus(L"Game Bar capture is off (background recording, clips and screenshots). Untick to put it back.");
+        } else {
+            g.ini->load(); restoreGameBarCapture(g.ini->get("client_prev_gamebar", "")); g.ini->save();
+            setStatus(L"Game Bar capture is back to how it was.");
+        }
+        check(ID_GAMEBAR, gameBarCaptureOff());
+        return;
+    case ID_BOOST:
+        saveHurtcam();
+        setStatus(checked(ID_BOOST) ? L"Priority boost on (applies live while the game runs)." : L"Priority boost off.");
+        return;
+    case ID_POWER:
+        saveHurtcam();
+        setStatus(checked(ID_POWER) ? L"Best performance power mode while Minecraft runs; your usual mode comes back after."
+                                    : L"Power mode left to Windows.");
+        return;
     case ID_SHADERS: saveHurtcam(); if (checked(ID_SHADERS)) prepareEstnNow(); return;
     case ID_VSYNC:
         saveHurtcam();
@@ -444,6 +474,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (!setupNote.empty()) setStatus(setupNote);
     if (g.packs.empty()) setStatus(L"No packs found next to the client (packs\\ folder missing).");
     if (g.profiles.empty()) setStatus(L"No Minecraft profile found under %APPDATA%\\Minecraft Bedrock\\Users.");
+    else if (!windowsGameModeOn()) setStatus(L"Tip: Windows Game Mode is off. Turning it on (Settings > Gaming > Game Mode) usually helps FPS.");
     SetTimer(g.wnd, TIMER_STATUS, 1000, nullptr);
     ShowWindow(g.wnd, show);
 

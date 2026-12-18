@@ -254,6 +254,29 @@ registry state. The Xbox app has its own automatic-updates setting: turn that of
 report it updating games anyway). Updating stays possible by hand in the Store / Xbox app.
 `client/storeupdates.cpp`; `test/store_test.cpp` checks it against HKCU\Software\OldFeelTest.
 
+## Performance switches (Game tab, v1.2; src/perf.cpp, client/winperf.cpp)
+None of these touch the game's own settings.
+- **Priority boost** (`perf_boost`, live): high CPU priority, power throttling off (EcoQoS off, so
+  Windows keeps the game on the fast cores), high GPU scheduling priority, 1 ms timer resolution.
+- **Best performance power mode** (`perf_power`): the DLL sets the Windows power mode overlay to Best
+  performance and leaves the previous one in `power_restore.txt`; the client puts it back once the
+  game is gone (also after a crash). The power plan itself is never changed.
+- **Turn off Game Bar capture**: HKCU GameDVR_Enabled / AppCaptureEnabled / HistoricalCaptureEnabled
+  set to 0; the previous values are kept in config.ini and restored when unticked.
+- Startup tip when Windows Game Mode is off.
+
+Checked 2026-12-18 with the test app: priority High, power overlay switched and restored by the
+client. Game Bar switch not tried on a real profile.
+
+## Behind-walls entity culling (work in progress, src/hooks/cull.cpp)
+Hooks `DataDrivenRenderer::render(BaseActorRenderContext&, ActorRenderData&)` (the draw for nearly
+all mobs and players), found through its profiler zone record (`src/profsig.cpp`, checked against
+1.26.71 by `profsig_test`). ActorRenderData: +0x00 Actor*, +0x10 Vec3 draw position. Players are
+recognised by a `minecraft:player` string in the renderer. Today it only measures (cull_entities=1
+logs 30 s of draw counts); the occlusion test (block lookup or the game's chunk visibility) is not
+built. Tools: `re/scripts/xref.py` (pointer / code / call references without Ghidra) and the
+`str:` / `callers:` options of `re/scripts/DumpCameraLite.java`.
+
 ## FPS counter and VSync off (client checkboxes, src/overlay.cpp, src/hooks/vsync.cpp)
 At start the DLL makes a throwaway D3D11 flip swap chain to reach dxgi's Present / ResizeBuffers
 (dxgi runs the same code for D3D11 and D3D12 swap chains: checked, identical addresses) and hooks

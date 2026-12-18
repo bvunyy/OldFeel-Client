@@ -16,6 +16,7 @@
 #include "../log.h"
 #include "hooks.h"
 #include "../overlay.h"
+#include "../perf.h"
 
 namespace {
 
@@ -73,6 +74,7 @@ void countFrame(bool tearing) {
 
 void adjustPresent(IDXGISwapChain* sc, UINT& sync, UINT& flags) {
     maybeReloadConfig();
+    perfTick();
     if (!(flags & DXGI_PRESENT_TEST)) {               // FPS counter: the game's window and the frame's time
         static IDXGISwapChain* lastSc = nullptr;
         static HWND wnd = nullptr;

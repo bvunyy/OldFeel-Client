@@ -18,6 +18,9 @@ struct Config {
     bool  shaders = false;            // swap in the shader set below (needs a game restart)
     std::string shadersSet = "estn";  // folder under shaders\ next to the DLL
     bool  skyShader = false;          // sky fix shader (shaders\sky): pack sky height + four-sky sheets
+    bool  perfBoost = false;          // high CPU/GPU priority, no power throttling, 1 ms timer (live)
+    bool  perfPower = false;          // Best performance power mode while the game runs (live)
+    bool  cullEntities = false;       // work in progress: hooks the entity draw and only measures (game start)
     bool  fpsCounter = false;         // FPS counter in the game window's corner (live)
     bool  vsyncOff = false;           // present without vsync, tearing allowed (uncaps FPS); live, but tearing needs Play
 };
