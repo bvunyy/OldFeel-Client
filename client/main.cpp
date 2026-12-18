@@ -15,6 +15,7 @@
 #include "estn.h"
 #include "storeupdates.h"
 #include "embedded_ids.h"
+#include "ui.h"
 #include "../shared/inject.h"
 
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -25,23 +26,22 @@ static const wchar_t* GAME_EXE = L"Minecraft.Windows.exe";
 
 enum Id {
     ID_HANDBOB = 100, ID_HB_NORMAL, ID_HB_JAVA, ID_SWING, ID_LOOK, ID_HURTCOL, ID_FP118, ID_SKY118, ID_SKYFIX, ID_SKYSHIFT, ID_PROFILE, ID_APPLY,
-    ID_HC_ON = 200, ID_SHADERS, ID_STRENGTH, ID_DURATION, ID_MODE, ID_DIP, ID_ANGLE, ID_FRONTDIP, ID_FLIP, ID_PATHS,
+    ID_HC_ON = 200, ID_SHADERS, ID_STRENGTH, ID_DURATION, ID_MODE, ID_DIP, ID_ANGLE, ID_FRONTDIP, ID_FLIP, ID_PATHS, ID_VSYNC, ID_FPS,
     ID_PLAY = 300, ID_INJECT, ID_STATUS, ID_NOUPDATE,
     TIMER_STATUS = 1, TIMER_WAITGAME = 2,
 };
 
 struct App {
-    HWND wnd{}, status{};
-    HFONT font{};
+    HWND wnd{};
     fs::path dir, packsDir, dll;
     Ini* ini{};
     std::vector<ClientPack> packs;
     std::vector<Profile> profiles;
-    HWND c[400]{};             // controls by id
-    HWND lbl[400]{};           // value labels next to sliders
     int waitTicks = 0;
     bool loading = false;
 } g;
+
+static const wchar_t* VERSION = L"v1.1";
 
 // ---------------- helpers ----------------
 
@@ -51,35 +51,15 @@ static std::string narrow(const std::wstring& s) {   // profile ids are plain AS
     return o;
 }
 
-static HWND make(const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id = 0) {
-    HWND h_ = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, g.wnd,
-                              (HMENU)(INT_PTR)id, GetModuleHandleW(nullptr), nullptr);
-    SendMessageW(h_, WM_SETFONT, (WPARAM)g.font, TRUE);
-    if (id) g.c[id] = h_;
-    return h_;
+// The hand bob style is one two-way switch (ID_HB_JAVA: 0 normal, 1 Java 1.7 Animations).
+static bool checked(int id) { return id == ID_HB_JAVA ? ui::sel(ID_HB_JAVA) == 1 : ui::checked(id); }
+static void check(int id, bool on) {
+    if (id == ID_HB_JAVA) ui::setSel(ID_HB_JAVA, on ? 1 : 0);
+    else if (id != ID_HB_NORMAL) ui::check(id, on);
 }
-
-static bool checked(int id) { return SendMessageW(g.c[id], BM_GETCHECK, 0, 0) == BST_CHECKED; }
-static void check(int id, bool on) { SendMessageW(g.c[id], BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); }
-static int slider(int id) { return (int)SendMessageW(g.c[id], TBM_GETPOS, 0, 0); }
-
-static void slider(int id, int x, int y, const wchar_t* label, int lo, int hi, int pos) {
-    make(L"STATIC", label, 0, x, y + 4, 110, 20);
-    HWND t = make(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS, x + 110, y, 230, 28, id);
-    SendMessageW(t, TBM_SETRANGE, TRUE, MAKELPARAM(lo, hi));
-    SendMessageW(t, TBM_SETPOS, TRUE, pos);
-    g.lbl[id] = make(L"STATIC", L"", 0, x + 345, y + 4, 70, 20);
-}
-
-static void combo(int id, int x, int y, int w, const std::vector<std::wstring>& items, int sel) {
-    HWND cb = make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, x, y, w, 200, id);
-    for (const auto& s : items) SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)s.c_str());
-    SendMessageW(cb, CB_SETCURSEL, sel, 0);
-}
-
-static int comboSel(int id) { return (int)SendMessageW(g.c[id], CB_GETCURSEL, 0, 0); }
-
-static void setStatus(const std::wstring& s) { SetWindowTextW(g.status, s.c_str()); }
+static int slider(int id) { return ui::value(id); }
+static int comboSel(int id) { return ui::sel(id); }
+static void setStatus(const std::wstring& s) { ui::setStatus(s); }
 
 // ---------------- hurt camera <-> config.ini ----------------
 
@@ -87,19 +67,18 @@ static const int PATHS_VALUE[] = { 3, 1, 2 };   // combo index -> hurtcam_paths
 
 static void refreshLabels() {
     wchar_t buf[64];
-    swprintf(buf, 64, L"%d%% (%.1f°)", slider(ID_STRENGTH), 14.0 * slider(ID_STRENGTH) / 100.0); SetWindowTextW(g.lbl[ID_STRENGTH], buf);
-    swprintf(buf, 64, L"%d ms", slider(ID_DURATION)); SetWindowTextW(g.lbl[ID_DURATION], buf);
-    swprintf(buf, 64, L"%d°", slider(ID_DIP)); SetWindowTextW(g.lbl[ID_DIP], buf);
-    swprintf(buf, 64, L"%d°", slider(ID_ANGLE)); SetWindowTextW(g.lbl[ID_ANGLE], buf);
-    swprintf(buf, 64, L"%+.2f", slider(ID_SKYSHIFT) / 100.0); SetWindowTextW(g.lbl[ID_SKYSHIFT], buf);
-    EnableWindow(g.c[ID_SKYSHIFT], checked(ID_SKYFIX));
+    swprintf(buf, 64, L"%d%% (%.1f°)", slider(ID_STRENGTH), 14.0 * slider(ID_STRENGTH) / 100.0); ui::setValueText(ID_STRENGTH, buf);
+    swprintf(buf, 64, L"%d ms", slider(ID_DURATION)); ui::setValueText(ID_DURATION, buf);
+    swprintf(buf, 64, L"%d°", slider(ID_DIP)); ui::setValueText(ID_DIP, buf);
+    swprintf(buf, 64, L"%d°", slider(ID_ANGLE)); ui::setValueText(ID_ANGLE, buf);
+    swprintf(buf, 64, L"%+.2f", slider(ID_SKYSHIFT) / 100.0); ui::setValueText(ID_SKYSHIFT, buf);
+    ui::enable(ID_SKYSHIFT, checked(ID_SKYFIX));
     int mode = comboSel(ID_MODE);
-    EnableWindow(g.c[ID_DIP], mode == 4);
-    EnableWindow(g.c[ID_ANGLE], mode == 3);
-    EnableWindow(g.c[ID_FRONTDIP], mode == 2);
-    EnableWindow(g.c[ID_FLIP], mode == 2 || mode == 4);
-    EnableWindow(g.c[ID_HB_NORMAL], checked(ID_HANDBOB));
-    EnableWindow(g.c[ID_HB_JAVA], checked(ID_HANDBOB));
+    ui::enable(ID_DIP, mode == 4);
+    ui::enable(ID_ANGLE, mode == 3);
+    ui::enable(ID_FRONTDIP, mode == 2);
+    ui::enable(ID_FLIP, mode == 2 || mode == 4);
+    ui::enable(ID_HB_JAVA, checked(ID_HANDBOB));
 }
 
 static void saveHurtcam() {
@@ -107,6 +86,8 @@ static void saveHurtcam() {
     g.ini->load();   // pick up edits made by hand in the meantime
     g.ini->set("hurtcam", checked(ID_HC_ON) ? "1" : "0");
     g.ini->set("shaders", checked(ID_SHADERS) ? "1" : "0");
+    g.ini->set("vsync_off", checked(ID_VSYNC) ? "1" : "0");
+    g.ini->set("fps_counter", checked(ID_FPS) ? "1" : "0");
     g.ini->setNum("hurtcam_strength", slider(ID_STRENGTH) / 100.0);
     g.ini->setNum("hurtcam_duration_ms", slider(ID_DURATION), 0);
     g.ini->setNum("hurtcam_dir_mode", comboSel(ID_MODE), 0);
@@ -170,7 +151,6 @@ static void applyVisuals() {
         if (skyShader) skyNote = L" Pack skies fixed by the sky shader (height, and day / sunset / night for four-sky packs like Luz).";
         else {
             setStatus(L"Re-drawing the pack sky...");
-            UpdateWindow(g.wnd);
             SkyFixResult sr = buildSkyFix(g.profiles[p], slider(ID_SKYSHIFT) / 100.0);
             if (!sr.error.empty()) { setStatus(sr.error); return; }
             if (sr.made) { on.insert(on.begin(), sr.pack); skyNote = L" Sky re-drawn from: " + sr.sourceName + (sr.sheet ? L" (four-sky sheet: day sky only)." : L"."); }
@@ -250,59 +230,56 @@ static void play() {
 static void updateStatusLine() {
     if (g.waitTicks) return;   // the wait timer is talking
     DWORD pid = findProcess(GAME_EXE);
-    std::wstring s = pid ? (isModuleLoaded(pid, L"OldFeel.dll") ? L"Game running, OldFeel active." : L"Game running, OldFeel not injected yet.")
+    bool active = pid && isModuleLoaded(pid, L"OldFeel.dll");
+    std::wstring s = pid ? (active ? L"Game running, OldFeel active." : L"Game running, OldFeel not injected yet.")
                          : L"Game not running.";
-    wchar_t cur[256];
-    GetWindowTextW(g.status, cur, 256);
-    if (wcsncmp(cur, L"Game ", 5) == 0 || cur[0] == 0) setStatus(s);   // don't overwrite action results
+    const std::wstring& cur = ui::status();
+    if (cur.rfind(L"Game ", 0) == 0 || cur.empty())                   // don't overwrite action results
+        ui::setStatus(s, !pid ? ui::Dot::Grey : active ? ui::Dot::Green : ui::Dot::Amber);
 }
 
 // ---------------- window ----------------
 
 static void build() {
-    int y = 12;
-    make(L"BUTTON", L"Visuals (applied when the game is closed)", BS_GROUPBOX, 10, y, 450, 339); y += 24;
-    make(L"BUTTON", L"1.16 hand bob", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 130, 22, ID_HANDBOB);
-    make(L"BUTTON", L"normal", BS_AUTORADIOBUTTON | WS_GROUP, 160, y, 80, 22, ID_HB_NORMAL);
-    make(L"BUTTON", L"for Java 1.7 Animations pack", BS_AUTORADIOBUTTON, 240, y, 210, 22, ID_HB_JAVA); y += 26;
-    make(L"BUTTON", L"1.16 item swing (no idle breathing bob)", BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP, 24, y, 400, 22, ID_SWING); y += 26;
-    make(L"BUTTON", L"1.18 first person (shield, bow, crossbow, item-swap dip)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 420, 22, ID_FP118); y += 26;
-    make(L"BUTTON", L"1.18 look (textures, particles, third-person animations)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 420, 22, ID_LOOK); y += 26;
-    make(L"BUTTON", L"1.18 sky (clouds, fog and sky tint)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 420, 22, ID_SKY118); y += 26;
-    make(L"BUTTON", L"Fix custom skies in my packs (drawn too high / stretched)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 420, 22, ID_SKYFIX); y += 26;
-    slider(ID_SKYSHIFT, 44, y, L"Sky shift", -50, 50, 20); y += 34;
-    make(L"BUTTON", L"Stronger hurt colour on players", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 400, 22, ID_HURTCOL); y += 26;
-    make(L"BUTTON", L"ESTN shaders (takes effect on the next game start)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 420, 22, ID_SHADERS); y += 26;
-    make(L"BUTTON", L"Stop Microsoft Store auto-updates (keeps Minecraft on this version)", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 425, 22, ID_NOUPDATE); y += 30;
-    if (!estnKitPresent()) {
-        SetWindowTextW(g.c[ID_SHADERS], L"ESTN shaders (not included in this client)");
-        EnableWindow(g.c[ID_SHADERS], FALSE);
-    }
-    make(L"STATIC", L"Profile:", 0, 24, y + 3, 60, 20);
+    using ui::tab;
+    ui::tabs({ L"Visuals", L"Sky and shaders", L"Hurt camera", L"Game" });
+
+    ui::toggle(ID_HANDBOB, tab(0), L"1.16 hand bob", L"The 1.16.20 walking bob, also with View Bobbing on");
+    ui::segment(ID_HB_JAVA, tab(0), { L"Normal", L"For Java 1.7 Animations pack" });
+    ui::toggle(ID_SWING, tab(0), L"1.16 item swing", L"No idle breathing bob");
+    ui::toggle(ID_FP118, tab(0), L"1.18 first person", L"Shield, bow, crossbow, throwing, item-swap dip");
+    ui::toggle(ID_LOOK, tab(0), L"1.18 look", L"Textures, particles, third-person animations");
+    ui::toggle(ID_SKY118, tab(0), L"1.18 sky", L"Clouds, fog and sky tint");
+    ui::toggle(ID_HURTCOL, tab(0), L"Stronger hurt colour", L"Redder flash on players you hit");
+
+    ui::toggle(ID_SKYFIX, tab(1), L"Fix custom skies", L"Pack skies drawn too high, stretched or tiled");
+    ui::slider(ID_SKYSHIFT, tab(1), L"Sky shift", -50, 50, 20, true);
+    ui::toggle(ID_SHADERS, tab(1), L"ESTN shaders", L"Waving plants, water, sun beams; next game start");
+    if (!estnKitPresent()) { ui::setLabel(ID_SHADERS, L"ESTN shaders (not in this client)"); ui::enable(ID_SHADERS, false); }
+
     std::vector<std::wstring> names;
-    for (const auto& p : g.profiles) names.push_back(p.id + (&p == &g.profiles[0] ? L"  (last used)" : L""));
-    combo(ID_PROFILE, 84, y, 250, names, 0);
-    make(L"BUTTON", L"Apply visuals", BS_PUSHBUTTON | WS_TABSTOP, 344, y - 1, 104, 26, ID_APPLY);
+    int other = 1;                                                    // account ids mean nothing to people
+    for (size_t k = 0; k < g.profiles.size(); k++)
+        names.push_back(k == 0 ? L"Last used profile" : g.profiles[k].id == L"Shared" ? L"Shared"
+                                                      : L"Other profile " + std::to_wstring(++other));
+    ui::dropdown(ID_PROFILE, tab(0) | tab(1), L"Profile", names, 0, ID_APPLY, L"Apply visuals");
 
-    y = 362;
-    make(L"BUTTON", L"Hurt camera (applies live)", BS_GROUPBOX, 10, y, 450, 300); y += 24;
-    make(L"BUTTON", L"OldFeel hurt camera on", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 300, 22, ID_HC_ON); y += 28;
-    slider(ID_STRENGTH, 24, y, L"Strength", 0, 150, 50); y += 32;
-    slider(ID_DURATION, 24, y, L"Length", 200, 1000, 500); y += 34;
-    make(L"STATIC", L"Direction", 0, 24, y + 3, 110, 20);
-    combo(ID_MODE, 134, y, 314, { L"Same side every hit", L"Random left/right", L"Toward the attacker",
-                                  L"Fixed angle", L"Attacker side + dip" }, 4); y += 32;
-    slider(ID_DIP, 24, y, L"Dip (side + dip)", 0, 90, 75); y += 32;
-    slider(ID_ANGLE, 24, y, L"Angle (fixed)", -180, 180, -20); y += 32;
-    make(L"BUTTON", L"Front hits dip down", BS_AUTOCHECKBOX | WS_TABSTOP, 24, y, 200, 22, ID_FRONTDIP);
-    make(L"BUTTON", L"Swap left/right", BS_AUTOCHECKBOX | WS_TABSTOP, 240, y, 200, 22, ID_FLIP); y += 30;
-    make(L"STATIC", L"Draw on", 0, 24, y + 3, 110, 20);
-    combo(ID_PATHS, 134, y, 314, { L"Screen + hand (like the game)", L"Screen only", L"Hand only" }, 0);
+    ui::toggle(ID_HC_ON, tab(2), L"OldFeel hurt camera", L"Changes here apply live, also in game");
+    ui::slider(ID_STRENGTH, tab(2), L"Strength", 0, 150, 50);
+    ui::slider(ID_DURATION, tab(2), L"Length", 200, 1000, 500);
+    ui::dropdown(ID_MODE, tab(2), L"Direction", { L"Same side every hit", L"Random left/right", L"Toward the attacker",
+                                                  L"Fixed angle", L"Attacker side + dip" }, 4);
+    ui::slider(ID_DIP, tab(2), L"Dip (side + dip)", 0, 90, 75);
+    ui::slider(ID_ANGLE, tab(2), L"Angle (fixed)", -180, 180, -20);
+    ui::toggle(ID_FRONTDIP, tab(2), L"Front hits dip down");
+    ui::toggle(ID_FLIP, tab(2), L"Swap left and right");
+    ui::dropdown(ID_PATHS, tab(2), L"Draw on", { L"Screen + hand (like the game)", L"Screen only", L"Hand only" }, 0);
 
-    y = 674;
-    make(L"BUTTON", L"Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 10, y, 220, 34, ID_PLAY);
-    make(L"BUTTON", L"Inject into running game", BS_PUSHBUTTON | WS_TABSTOP, 240, y, 220, 34, ID_INJECT);
-    g.status = make(L"STATIC", L"", SS_LEFT, 12, y + 44, 448, 36, ID_STATUS);
+    ui::toggle(ID_FPS, tab(3), L"FPS counter", L"FPS, frame time and 1% low in the game's corner");
+    ui::toggle(ID_VSYNC, tab(3), L"VSync off", L"Uncaps FPS; start the game with Play");
+    ui::toggle(ID_NOUPDATE, tab(3), L"Stop Microsoft Store auto-updates", L"Keeps Minecraft on this version; asks for admin");
+
+    ui::footer(ID_PLAY, L"Play", ID_INJECT, L"Inject");
 }
 
 static void loadState() {
@@ -310,21 +287,23 @@ static void loadState() {
     Ini& i = *g.ini;
     check(ID_HC_ON, i.get("hurtcam", "1") == "1");
     check(ID_SHADERS, i.get("shaders", "0") == "1");
+    check(ID_VSYNC, i.get("vsync_off", "0") == "1");
+    check(ID_FPS, i.get("fps_counter", "0") == "1");
     check(ID_NOUPDATE, storeAutoUpdatesBlocked());   // the real state, read from the registry
-    SendMessageW(g.c[ID_STRENGTH], TBM_SETPOS, TRUE, (int)(i.getNum("hurtcam_strength", 0.5) * 100 + 0.5));
-    SendMessageW(g.c[ID_DURATION], TBM_SETPOS, TRUE, (int)i.getNum("hurtcam_duration_ms", 500));
-    SendMessageW(g.c[ID_MODE], CB_SETCURSEL, (int)i.getNum("hurtcam_dir_mode", 4), 0);
-    SendMessageW(g.c[ID_DIP], TBM_SETPOS, TRUE, (int)i.getNum("hurtcam_dip_deg", 75));
-    SendMessageW(g.c[ID_ANGLE], TBM_SETPOS, TRUE, (int)i.getNum("hurtcam_dir_deg", -20));
+    ui::setValue(ID_STRENGTH, (int)(i.getNum("hurtcam_strength", 0.5) * 100 + 0.5));
+    ui::setValue(ID_DURATION, (int)i.getNum("hurtcam_duration_ms", 500));
+    ui::setSel(ID_MODE, (int)i.getNum("hurtcam_dir_mode", 4));
+    ui::setValue(ID_DIP, (int)i.getNum("hurtcam_dip_deg", 75));
+    ui::setValue(ID_ANGLE, (int)i.getNum("hurtcam_dir_deg", -20));
     check(ID_FRONTDIP, i.get("hurtcam_pitch_flip", "0") == "1");
     check(ID_FLIP, i.get("hurtcam_dir_flip", "0") == "1");
     int paths = (int)i.getNum("hurtcam_paths", 3);
-    SendMessageW(g.c[ID_PATHS], CB_SETCURSEL, paths == 1 ? 1 : paths == 2 ? 2 : 0, 0);
+    ui::setSel(ID_PATHS, paths == 1 ? 1 : paths == 2 ? 2 : 0);
 
     // visuals: saved choice, else what's actually switched on in the last-used profile
     std::string prof = i.get("client_profile", "");
     for (size_t k = 0; k < g.profiles.size(); k++)
-        if (narrow(g.profiles[k].id) == prof) SendMessageW(g.c[ID_PROFILE], CB_SETCURSEL, k, 0);
+        if (narrow(g.profiles[k].id) == prof) ui::setSel(ID_PROFILE, (int)k);
     bool haveChoices = !i.get("client_look118", "").empty();
     std::vector<std::string> active;
     if (!haveChoices && !g.profiles.empty()) active = activeClientPacks(g.packs, g.profiles[0]);
@@ -342,40 +321,50 @@ static void loadState() {
     check(ID_FP118, on("client_fp118", "firstperson_118", true));
     check(ID_SKY118, on("client_sky118", "sky_118", true));
     check(ID_SKYFIX, i.get("client_skyfix", "0") == "1");
-    SendMessageW(g.c[ID_SKYSHIFT], TBM_SETPOS, TRUE, (int)std::lround(i.getNum("client_sky_shift", 0.20) * 100));
+    ui::setValue(ID_SKYSHIFT, (int)std::lround(i.getNum("client_sky_shift", 0.20) * 100));
     g.loading = false;
     refreshLabels();
 }
 
-static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
-    switch (msg) {
-    case WM_COMMAND: {
-        int id = LOWORD(wp), code = HIWORD(wp);
+static void onEvent(int id, ui::Ev ev) {
+    if (ev == ui::Ev::Clicked) {
         if (id == ID_APPLY) applyVisuals();
         else if (id == ID_PLAY) play();
         else if (id == ID_INJECT) tryInject();
-        else if (id == ID_NOUPDATE && code == BN_CLICKED) {
-            bool want = checked(ID_NOUPDATE);
-            std::wstring err = setStoreAutoUpdatesElevated(want);
-            check(ID_NOUPDATE, storeAutoUpdatesBlocked());
-            if (err == L"cancelled") setStatus(L"Cancelled: nothing changed.");
-            else if (!err.empty()) setStatus(L"Couldn't change Store updates: " + err);
-            else setStatus(storeAutoUpdatesBlocked()
-                ? L"Store auto-updates are off (for all Store apps). Also turn off automatic updates in the Xbox app's settings. Untick to turn them back on."
-                : L"Store auto-updates are back to how they were.");
-        }
-        else if (id == ID_SHADERS && code == BN_CLICKED) { saveHurtcam(); if (checked(ID_SHADERS)) prepareEstnNow(); }
-        else if (id >= ID_HC_ON && id < ID_PLAY && (code == BN_CLICKED || code == CBN_SELCHANGE)) { refreshLabels(); saveHurtcam(); }
-        else if (id >= ID_HANDBOB && id < ID_APPLY && (code == BN_CLICKED || code == CBN_SELCHANGE)) { refreshLabels(); saveVisualChoices(); }
-        return 0;
+        return;
     }
-    case WM_HSCROLL:
-        refreshLabels();
-        if (LOWORD(wp) == TB_ENDTRACK || LOWORD(wp) == TB_THUMBPOSITION || LOWORD(wp) == TB_LINEUP ||
-            LOWORD(wp) == TB_LINEDOWN || LOWORD(wp) == TB_PAGEUP || LOWORD(wp) == TB_PAGEDOWN) {
-            if ((HWND)lp == g.c[ID_SKYSHIFT]) saveVisualChoices(); else saveHurtcam();
-        }
-        return 0;
+    switch (id) {
+    case ID_NOUPDATE: {
+        bool want = checked(ID_NOUPDATE);
+        std::wstring err = setStoreAutoUpdatesElevated(want);
+        check(ID_NOUPDATE, storeAutoUpdatesBlocked());
+        if (err == L"cancelled") setStatus(L"Cancelled: nothing changed.");
+        else if (!err.empty()) setStatus(L"Couldn't change Store updates: " + err);
+        else setStatus(storeAutoUpdatesBlocked()
+            ? L"Store auto-updates are off (for all Store apps). Also turn off automatic updates in the Xbox app's settings. Untick to turn them back on."
+            : L"Store auto-updates are back to how they were.");
+        return;
+    }
+    case ID_SHADERS: saveHurtcam(); if (checked(ID_SHADERS)) prepareEstnNow(); return;
+    case ID_VSYNC:
+        saveHurtcam();
+        setStatus(checked(ID_VSYNC)
+            ? L"VSync off: start the game with Play (a game that is already running stays capped until it restarts)."
+            : L"VSync back to the game's own setting (applies live).");
+        return;
+    case ID_SKYSHIFT: refreshLabels(); if (ev == ui::Ev::Committed) saveVisualChoices(); return;
+    case ID_STRENGTH: case ID_DURATION: case ID_DIP: case ID_ANGLE:
+        refreshLabels(); if (ev == ui::Ev::Committed) saveHurtcam(); return;
+    }
+    refreshLabels();
+    if (id >= ID_HC_ON && id < ID_PLAY) saveHurtcam();
+    else if (id >= ID_HANDBOB && id < ID_APPLY) saveVisualChoices();
+}
+
+static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    LRESULT r = 0;
+    if (ui::handle(h, msg, wp, lp, r)) return r;
+    switch (msg) {
     case WM_TIMER:
         if (wp == TIMER_STATUS) updateStatusLine();
         else if (wp == TIMER_WAITGAME) {
@@ -395,9 +384,6 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             }
         }
         return 0;
-    case WM_CTLCOLORSTATIC:
-        SetBkMode((HDC)wp, TRANSPARENT);
-        return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
@@ -424,8 +410,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         std::wofstream(fs::path(argv[2]) / L"status.txt") << st << L"\n";
         return ready == total && total > 0 ? 0 : 1;
     }
-    INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_BAR_CLASSES | ICC_STANDARD_CLASSES };
-    InitCommonControlsEx(&icc);
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
@@ -439,25 +424,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     g.packs = loadClientPacks(g.packsDir);
     g.profiles = listProfiles();
 
-    NONCLIENTMETRICSW ncm{ sizeof(ncm) };
-    SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
-    g.font = CreateFontIndirectW(&ncm.lfMessageFont);
-
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = inst;
     wc.lpszClassName = L"OldFeelClient";
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+    wc.hbrBackground = CreateSolidBrush(RGB(0x16, 0x18, 0x1d));
     wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     RegisterClassW(&wc);
 
-    RECT r{ 0, 0, 470, 759 };
-    AdjustWindowRect(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
-    g.wnd = CreateWindowW(wc.lpszClassName, L"OldFeel", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-                          CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
     build();
     loadState();
+    g.wnd = CreateWindowW(wc.lpszClassName, L"OldFeel", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+                          CW_USEDEFAULT, CW_USEDEFAULT, 480, 640, nullptr, nullptr, inst, nullptr);
+    if (!ui::start(g.wnd, onEvent, VERSION)) {
+        MessageBoxW(nullptr, L"Couldn't start the window's graphics (Direct2D).", L"OldFeel", MB_ICONERROR);
+        return 1;
+    }
     if (!setupNote.empty()) setStatus(setupNote);
     if (g.packs.empty()) setStatus(L"No packs found next to the client (packs\\ folder missing).");
     if (g.profiles.empty()) setStatus(L"No Minecraft profile found under %APPDATA%\\Minecraft Bedrock\\Users.");
@@ -466,7 +449,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0)) {
-        if (!IsDialogMessageW(g.wnd, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        TranslateMessage(&m);
+        DispatchMessageW(&m);
     }
     return 0;
 }

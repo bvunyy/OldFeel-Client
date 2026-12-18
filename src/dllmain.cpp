@@ -3,6 +3,7 @@
 #include "config.h"
 #include "hooks/hooks.h"
 #include "log.h"
+#include "overlay.h"
 
 static HMODULE g_self = nullptr;
 
@@ -17,6 +18,12 @@ static DWORD WINAPI init(LPVOID) {
     int fileHooks = installShaderSwap(g_self);
     MH_EnableHook(MH_ALL_HOOKS);
     logf("%d of 2 file hooks active", fileHooks);
+
+    // Next most urgent: the game makes its swap chain soon after start, and tearing can only be
+    // allowed at that moment.
+    startOverlay();
+    installVsync();
+    MH_EnableHook(MH_ALL_HOOKS);
 
     // Always install: with hurtcam=0 the hooks just pass through, so config.ini can switch the
     // hurtcam on and off live.

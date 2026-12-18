@@ -18,6 +18,8 @@ struct Config {
     bool  shaders = false;            // swap in the shader set below (needs a game restart)
     std::string shadersSet = "estn";  // folder under shaders\ next to the DLL
     bool  skyShader = false;          // sky fix shader (shaders\sky): pack sky height + four-sky sheets
+    bool  fpsCounter = false;         // FPS counter in the game window's corner (live)
+    bool  vsyncOff = false;           // present without vsync, tearing allowed (uncaps FPS); live, but tearing needs Play
 };
 
 extern Config g_cfg;

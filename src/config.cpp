@@ -47,6 +47,8 @@ static void readFile() {
             else if (k == "shaders")             g_cfg.shaders = v == "1";
             else if (k == "shaders_set")         g_cfg.shadersSet = v;
             else if (k == "sky_shader")          g_cfg.skyShader = v == "1";
+            else if (k == "vsync_off")           g_cfg.vsyncOff = v == "1";
+            else if (k == "fps_counter")         g_cfg.fpsCounter = v == "1";
             else if (k.rfind("client_", 0) == 0) {}   // the client app's own settings
             else logf("config: unknown key %s", k.c_str());
         } catch (...) {

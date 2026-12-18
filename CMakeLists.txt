@@ -40,9 +40,10 @@ add_library(OldFeel SHARED
     src/sigscan.cpp
     src/rotation.cpp
     src/hurttilt.cpp
-    src/hooks/hurtcam.cpp src/hooks/shaderswap.cpp)
+    src/overlay.cpp
+    src/hooks/hurtcam.cpp src/hooks/shaderswap.cpp src/hooks/vsync.cpp)
 target_include_directories(OldFeel PRIVATE src)
-target_link_libraries(OldFeel PRIVATE minhook)
+target_link_libraries(OldFeel PRIVATE minhook dxgi d3d11 gdiplus)
 target_compile_definitions(OldFeel PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 
 # Console launcher (fallback): waits for the game and injects the DLL
@@ -80,11 +81,11 @@ add_custom_target(embed_files DEPENDS ${EMBED_DIR}/packs.bin ${EMBED_DIR}/OldFee
 configure_file(client/embedded.rc.in ${EMBED_DIR}/embedded.rc @ONLY)
 set_source_files_properties(${EMBED_DIR}/embedded.rc PROPERTIES OBJECT_DEPENDS "${EMBED_DIR}/packs.bin;${EMBED_DIR}/OldFeel.dll;${EMBED_DIR}/estn.kit;${EMBED_DIR}/sky.kit")
 
-add_executable(OldFeelClient WIN32 client/main.cpp client/ini.cpp client/packs.cpp client/skyfix.cpp client/embedded.cpp
+add_executable(OldFeelClient WIN32 client/main.cpp client/ui.cpp client/ini.cpp client/packs.cpp client/skyfix.cpp client/embedded.cpp
     client/estn.cpp client/storeupdates.cpp shared/inject.cpp ${EMBED_DIR}/embedded.rc)
 target_compile_definitions(OldFeelClient PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_include_directories(OldFeelClient PRIVATE ${CMAKE_SOURCE_DIR}/client)
-target_link_libraries(OldFeelClient PRIVATE comctl32 shell32 ole32 windowscodecs)
+target_link_libraries(OldFeelClient PRIVATE comctl32 shell32 ole32 windowscodecs d2d1 dwrite dwmapi)
 add_dependencies(OldFeelClient embed_files)
 
 # Test for the client's pack logic (run against a fake Users folder, see test/packs_test.cpp)

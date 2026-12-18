@@ -34,6 +34,11 @@ inside. Rebuilding the shader kits (`tools/build_estn.py`, `tools/build_sky.py`)
 Python 3, the Windows SDK (`dxc.exe`, `dxil.dll`) and the game installed.
 
 ## The client (recommended)
+Since v1.1 the window is custom-drawn (`client/ui.cpp`, Direct2D + DirectWrite, dark theme, per-monitor
+DPI): tabs Visuals / Sky and shaders / Hurt camera / Game, with Play, Inject and the status line fixed
+at the bottom. `client/main.cpp` keeps all the logic; it reads and sets the controls through `ui::`.
+Checked 2026-12-18: every tab drawn, dropdowns open, and clicks saved to config.ini as expected.
+
 `build\Release\OldFeelClient.exe` does everything from one window; nothing to import by hand.
 Keep the whole `build\Release` folder together (client, `OldFeel.dll`, `config.ini`, `packs\`).
 
@@ -248,3 +253,22 @@ restores exactly that (or removes the policy if there was none). The checkbox sh
 registry state. The Xbox app has its own automatic-updates setting: turn that off too (some users
 report it updating games anyway). Updating stays possible by hand in the Store / Xbox app.
 `client/storeupdates.cpp`; `test/store_test.cpp` checks it against HKCU\Software\OldFeelTest.
+
+## FPS counter and VSync off (client checkboxes, src/overlay.cpp, src/hooks/vsync.cpp)
+At start the DLL makes a throwaway D3D11 flip swap chain to reach dxgi's Present / ResizeBuffers
+(dxgi runs the same code for D3D11 and D3D12 swap chains: checked, identical addresses) and hooks
+them, plus the factory's CreateSwapChain* calls. Works on both APIs and with Inject as well as Play.
+
+- **FPS counter** (`fps_counter`, live): every Present is timestamped with the high-resolution
+  timer. A small click-through window over the game's top-left corner shows FPS (frames in the last
+  second / their time, updated twice a second), the average frame time and the 1% low (99th
+  percentile frame time over 5 s). It is shown only while the game is the front window and never
+  touches the game's rendering. `OLDFEEL_FPS_TEST=<png>` (testing): shown without focus, each
+  drawing saved to that file.
+- **VSync off** (`vsync_off`): the game's own VSync off still stays at the refresh rate on the GDK
+  build. OldFeel allows tearing when the swap chain is created (only possible at that moment, so start
+  the game with Play) and presents with interval 0 + DXGI_PRESENT_ALLOW_TEARING; off is live.
+
+Checked 2026-12-18 with a test app that loads OldFeel.dll and presents with VSync on a 240 Hz
+screen: 240 FPS normally; with vsync_off D3D11 6,202 FPS (OldFeel's count 5,999) and D3D12 5,254
+(5,217). Counter drawings checked. Not yet checked in Minecraft itself.
