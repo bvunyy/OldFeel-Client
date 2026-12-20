@@ -19,12 +19,12 @@ namespace {
 D2D1_COLOR_F rgb(unsigned c, float a = 1) { return D2D1::ColorF(c, a); }
 unsigned BG, CARD, ROW_HOVER, LINE, FIELD, FIELD_LINE, TEXT, TEXT2, TEXT3, ACCENT, ACCENT_HOVER, ON_ACCENT, TRACK, BTN,
          BTN_HOVER, POPUP, AMBER, TAB_SEL, TAB_HOVER, SEG_SEL, SEG_HOVER, FIELD_LINE_HOT, POPUP_LINE, POPUP_HOT,
-         KNOB_ON, KNOB_OFF, GRAD_A, GRAD_B, FRAME, OUTLINE, GLOW, TAB_SEL_TEXT;
+         KNOB_ON, KNOB_OFF, GRAD_A, GRAD_B, FRAME, OUTLINE, GLOW, TAB_SEL_TEXT, FRAME_LINE;
 float R_CARD, R_BTN, R_TAB, R_SEG;
 bool lightTheme, knobRing;
 
 // ---------------- themes ----------------
-enum Logo { LOGO_GRASS, LOGO_BUNNY, LOGO_APPLE };
+enum Logo { LOGO_GRASS, LOGO_BUNNY, LOGO_APPLE, LOGO_MASK };
 struct Theme {
     const wchar_t* id; const wchar_t* name; const wchar_t* subtitle;
     unsigned bg, card, rowHover, line, field, fieldLine, fieldLineHot, text, text2, text3, accent, accentHover, onAccent,
@@ -33,7 +33,8 @@ struct Theme {
              frame,          // window border, like a manga page margin (0 = none)
              outline,        // card outline, like panel lines (0 = none)
              glow,           // soft light behind the header (0 = none)
-             tabSelText;     // text on the selected tab (0 = the normal text colour)
+             tabSelText,     // text on the selected tab (0 = the normal text colour)
+             frameLine;      // thin trim line inside the window border (0 = none)
     float rCard, rBtn, rTab, rSeg;
     bool light, knobRing;
     Logo logo;
@@ -42,17 +43,23 @@ const Theme THEMES[] = {
     { L"dark", L"Dark", L"1.16 / 1.18 feel for Bedrock",
       0x16181d, 0x1e2128, 0x252932, 0x2a2e37, 0x15171c, 0x343a45, 0x4a5160, 0xe8eaed, 0x8b929b, 0x5f6670, 0x3fbf6f, 0x52cc80, 0x0d2a17,
       0x3a3f49, 0x2a2f38, 0x343a45, 0x232731, 0x3a3f49, 0x2c313b, 0xe0a63a, 0x252932, 0x1e2128, 0x2c313b, 0x1f232b, 0xffffff, 0xdfe2e6,
-      0, 0, 0, 0, 0, 0, 12, 8, 8, 6, false, false, LOGO_GRASS },
+      0, 0, 0, 0, 0, 0, 0, 12, 8, 8, 6, false, false, LOGO_GRASS },
     { L"bunny", L"Bunny", L"bunny edition",
       0xffe6f0, 0xfff6fa, 0xffe9f2, 0xf7d5e4, 0xffeff6, 0xf2bcd4, 0xea9dc0, 0x5b2a4c, 0xa0688c, 0xc796b3, 0xff6fa8, 0xff86b8, 0xffffff,
       0xf3c6da, 0xffd3e5, 0xffc2db, 0xfff6fa, 0xf2bcd4, 0xffe3ef, 0xf0a04b, 0xfff6fa, 0xffeff6, 0xffffff, 0xfff2f8, 0xffffff, 0xffffff,
-      0, 0, 0, 0, 0, 0, 18, 22, 15, 12, true, true, LOGO_BUNNY },
+      0, 0, 0, 0, 0, 0, 0, 18, 22, 15, 12, true, true, LOGO_BUNNY },
     // Fyodor (Bungo Stray Dogs): frozen Russian winter and blood red. Deep navy, frost white, icy steel,
     // blood-red apple and crystals, dim gold trim like his coat's emblem, a white fur rim. Motifs only.
     { L"fyodor", L"Fyodor", L"\u041f\u0440\u0435\u0441\u0442\u0443\u043f\u043b\u0435\u043d\u0438\u0435 \u0438 \u043d\u0430\u043a\u0430\u0437\u0430\u043d\u0438\u0435",
       0x0a0f17, 0x121a26, 0x1a2433, 0x223047, 0x0c121b, 0x2c3e58, 0x4a6488, 0xe9eff7, 0x93a6bf, 0x5d6f88, 0xc8102e, 0xe0213f, 0xfff5f6,
       0x2a3a52, 0x1c2738, 0x26344a, 0x121a26, 0x2c3e58, 0x1e2a3c, 0xc9a45c, 0xf2f5fa, 0x121a26, 0x24324a, 0x182231, 0xffffff, 0xc9d4e2,
-      0x7a0818, 0xe0213f, 0x1b2a40, 0x8c7040, 0, 0x0a0f17, 4, 4, 4, 3, false, false, LOGO_APPLE },
+      0x7a0818, 0xe0213f, 0x1b2a40, 0x8c7040, 0, 0x0a0f17, 0xc9a45c, 4, 4, 4, 3, false, false, LOGO_APPLE },
+    // Ulquiorra Cifer (Bleach): black, bone white and his green (tear marks, Lanza del Relampago);
+    // Hueco Mundo night with a white moon, white sand and bats for Murcielago. Motifs only.
+    { L"ulquiorra", L"Ulquiorra", L"Murci\u00e9lago",
+      0x070a08, 0x101511, 0x18201a, 0x1f2b23, 0x080b09, 0x2a3a2f, 0x3f5a48, 0xeef3ef, 0x8fa699, 0x56695d, 0x2fcf7f, 0x45e391, 0xf4fff8,
+      0x26342b, 0x18211b, 0x223026, 0x101511, 0x2a3a2f, 0x1a241d, 0xc8d64a, 0xeef3ef, 0x101511, 0x1f2b23, 0x151c17, 0xffffff, 0xc9d4cc,
+      0x0c4a2b, 0x2fe08a, 0x15201a, 0, 0, 0x070a08, 0xdfe8e2, 6, 6, 6, 4, false, false, LOGO_MASK },
 };
 constexpr int THEME_COUNT = (int)(sizeof(THEMES) / sizeof(THEMES[0]));
 int curTheme = -1;
@@ -65,7 +72,7 @@ void applyTheme(int i) {
     ACCENT_HOVER = x.accentHover; ON_ACCENT = x.onAccent; TRACK = x.track; BTN = x.btn; BTN_HOVER = x.btnHover;
     POPUP = x.popup; POPUP_LINE = x.popupLine; POPUP_HOT = x.popupHot; AMBER = x.amber; TAB_SEL = x.tabSel;
     TAB_HOVER = x.tabHover; SEG_SEL = x.segSel; SEG_HOVER = x.segHover; KNOB_ON = x.knobOn; KNOB_OFF = x.knobOff;
-    GRAD_A = x.gradA; GRAD_B = x.gradB; FRAME = x.frame; OUTLINE = x.outline; GLOW = x.glow; TAB_SEL_TEXT = x.tabSelText;
+    GRAD_A = x.gradA; GRAD_B = x.gradB; FRAME = x.frame; OUTLINE = x.outline; GLOW = x.glow; TAB_SEL_TEXT = x.tabSelText; FRAME_LINE = x.frameLine;
     R_CARD = x.rCard; R_BTN = x.rBtn; R_TAB = x.rTab; R_SEG = x.rSeg; lightTheme = x.light; knobRing = x.knobRing;
 }
 
@@ -243,6 +250,7 @@ void layout() {
 // ---------------- drawing ----------------
 
 bool fyodorStyle();
+bool ulquiorraStyle();
 void drawMiniApple(float cx, float cy, float r, bool enabled) {    // red apple knob
     auto ell = [&](float x, float y, float rx, float ry, unsigned col, float a = 1) {
         D2D1_COLOR_F c = rgb(col, a); if (!enabled) c.a *= 0.38f;
@@ -264,6 +272,10 @@ void drawSwitch(const Wd& w) {
     if (fyodorStyle() && w.t > 0.5f) { drawMiniApple(cx, cy, r, w.enabled); return; }
     br->SetColor(faded(rgb(w.t > 0.5f ? KNOB_ON : KNOB_OFF), w.enabled));
     rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), br);
+    if (ulquiorraStyle() && w.t > 0.5f) {                               // a hollow's hole
+        br->SetColor(faded(rgb(0x070a08), w.enabled));
+        rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r * 0.38f, r * 0.38f), br);
+    }
     if (knobRing) { br->SetColor(faded(rgb(FIELD_LINE), w.enabled)); rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), br, 1); }
 }
 
@@ -481,9 +493,45 @@ void drawGrass(float x, float y) {                                    // grass b
     rt->FillRectangle(D2D1::RectF(x + 15, y + 12, x + 19, y + 15), br);
 }
 
+// Ulquiorra's broken hollow mask: one horn, dark eyes, green tear lines
+void drawMask(float x, float y) {
+    ID2D1PathGeometry* horn = nullptr;
+    if (SUCCEEDED(fac->CreatePathGeometry(&horn))) {
+        ID2D1GeometrySink* k = nullptr;
+        if (SUCCEEDED(horn->Open(&k))) {
+            k->BeginFigure(D2D1::Point2F(x + 9, y + 9), D2D1_FIGURE_BEGIN_FILLED);
+            k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(x + 4, y + 7), D2D1::Point2F(x + 1, y + 3), D2D1::Point2F(x + 3, y - 1)));
+            k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(x + 4, y + 3), D2D1::Point2F(x + 8, y + 5), D2D1::Point2F(x + 13, y + 6)));
+            k->EndFigure(D2D1_FIGURE_END_CLOSED);
+            k->Close(); k->Release();
+            br->SetColor(rgb(0xf2f5f2)); rt->FillGeometry(horn, br);
+            br->SetColor(rgb(0x9aa89f)); rt->DrawGeometry(horn, br, 0.8f);
+        }
+        horn->Release();
+    }
+    br->SetColor(rgb(0x9aa89f));
+    rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15, y + 16), 10.5f, 12), br, 1.0f);
+    br->SetColor(rgb(0xf4f7f4));
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15, y + 16), 10.5f, 12), br);
+    br->SetColor(rgb(0x070a08));                                        // a crack where the mask broke off
+    rt->DrawLine(D2D1::Point2F(x + 24, y + 9), D2D1::Point2F(x + 21, y + 13), br, 1.0f);
+    rt->DrawLine(D2D1::Point2F(x + 21, y + 13), D2D1::Point2F(x + 23, y + 17), br, 1.0f);
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 11, y + 15), 3.2f, 1.6f), br);   // eyes
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 19, y + 15), 3.2f, 1.6f), br);
+    br->SetColor(rgb(0x2fcf7f));
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 11, y + 15), 1.0f, 1.0f), br);
+    rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 19, y + 15), 1.0f, 1.0f), br);
+    br->SetColor(rgb(0x1fa866));                                        // tear lines
+    rt->DrawLine(D2D1::Point2F(x + 10.5f, y + 17.5f), D2D1::Point2F(x + 10, y + 21.5f), br, 1.5f);
+    rt->DrawLine(D2D1::Point2F(x + 10, y + 21.5f), D2D1::Point2F(x + 10.8f, y + 26.5f), br, 1.5f);
+    rt->DrawLine(D2D1::Point2F(x + 19.5f, y + 17.5f), D2D1::Point2F(x + 20, y + 21.5f), br, 1.5f);
+    rt->DrawLine(D2D1::Point2F(x + 20, y + 21.5f), D2D1::Point2F(x + 19.2f, y + 26.5f), br, 1.5f);
+}
+
 void drawLogoKind(Logo k, float x, float y) {
     if (k == LOGO_BUNNY) drawBunny(x, y);
     else if (k == LOGO_APPLE) drawApple(x, y);
+    else if (k == LOGO_MASK) drawMask(x, y);
     else drawGrass(x, y);
 }
 
@@ -570,8 +618,10 @@ void drawArt() {
 }
 
 bool fyodorStyle() { return curTheme >= 0 && THEMES[curTheme].logo == LOGO_APPLE; }
+bool ulquiorraStyle() { return curTheme >= 0 && THEMES[curTheme].logo == LOGO_MASK; }
 
 void drawRat(float x, float y);
+void drawMask(float x, float y);
 
 // a blood-red crystal shard (long diamond), angle in degrees
 void crystal(float cx, float cy, float len, float w, float angle, float alpha = 1) {
@@ -689,6 +739,111 @@ void drawFyodorHeader() {
     text(THEMES[curTheme].subtitle, fSerifSub, D2D1::RectF(r.left + 46, r.top + 24, r.left + 250, r.top + 42), rgb(0x8a0f1f));
 }
 
+// a small black bat with spread wings, size s
+void bat(float cx, float cy, float s) {
+    ID2D1PathGeometry* g = nullptr;
+    if (FAILED(fac->CreatePathGeometry(&g))) return;
+    ID2D1GeometrySink* k = nullptr;
+    if (SUCCEEDED(g->Open(&k))) {
+        k->BeginFigure(D2D1::Point2F(cx, cy - s * 0.25f), D2D1_FIGURE_BEGIN_FILLED);
+        k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(cx - s * 0.4f, cy - s * 0.9f), D2D1::Point2F(cx - s * 0.9f, cy - s * 0.7f), D2D1::Point2F(cx - s * 1.2f, cy - s * 0.2f)));
+        k->AddLine(D2D1::Point2F(cx - s * 0.85f, cy + s * 0.05f));
+        k->AddLine(D2D1::Point2F(cx - s * 0.6f, cy - s * 0.15f));
+        k->AddLine(D2D1::Point2F(cx - s * 0.35f, cy + s * 0.15f));
+        k->AddLine(D2D1::Point2F(cx, cy + s * 0.25f));
+        k->AddLine(D2D1::Point2F(cx + s * 0.35f, cy + s * 0.15f));
+        k->AddLine(D2D1::Point2F(cx + s * 0.6f, cy - s * 0.15f));
+        k->AddLine(D2D1::Point2F(cx + s * 0.85f, cy + s * 0.05f));
+        k->AddLine(D2D1::Point2F(cx + s * 1.2f, cy - s * 0.2f));
+        k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(cx + s * 0.9f, cy - s * 0.7f), D2D1::Point2F(cx + s * 0.4f, cy - s * 0.9f), D2D1::Point2F(cx, cy - s * 0.25f)));
+        k->EndFigure(D2D1_FIGURE_END_CLOSED);
+        k->Close(); k->Release();
+        br->SetColor(rgb(0x020403)); rt->FillGeometry(g, br);
+    }
+    g->Release();
+}
+
+// Ulquiorra header: Hueco Mundo at night, a white crescent moon, white sand dunes with dead quartz
+// trees, bats crossing the moon (Murcielago), the mask logo and his sword's name in green
+void drawUlquiorraHeader() {
+    D2D1_RECT_F r = D2D1::RectF(PAD, 8, WIDTH - PAD, 56);
+    D2D1_GRADIENT_STOP st[2] = { { 0, rgb(0x020403) }, { 1, rgb(0x0e1a13) } };
+    ID2D1GradientStopCollection* col = nullptr; ID2D1LinearGradientBrush* g = nullptr;
+    if (SUCCEEDED(rt->CreateGradientStopCollection(st, 2, &col))) {
+        rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(r.left, r.bottom)), col, &g);
+        col->Release();
+    }
+    if (g) { rt->FillRectangle(r, g); g->Release(); }
+    rt->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    D2D1_POINT_2F mc = D2D1::Point2F(WIDTH - 74, r.top + 21);
+    D2D1_GRADIENT_STOP hs[2] = { { 0, rgb(0xe9f2ec, 0.28f) }, { 1, rgb(0xe9f2ec, 0.0f) } };
+    ID2D1GradientStopCollection* hc = nullptr; ID2D1RadialGradientBrush* halo = nullptr;
+    if (SUCCEEDED(rt->CreateGradientStopCollection(hs, 2, &hc))) {
+        rt->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(mc, D2D1::Point2F(0, 0), 34, 34), hc, &halo);
+        hc->Release();
+    }
+    if (halo) { rt->FillEllipse(D2D1::Ellipse(mc, 34, 34), halo); halo->Release(); }
+    br->SetColor(rgb(0xf4f7f4)); rt->FillEllipse(D2D1::Ellipse(mc, 13, 13), br);
+    br->SetColor(rgb(0x050806)); rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mc.x - 6, mc.y - 3), 11.5f, 11.5f), br);
+    br->SetColor(rgb(0xdfe8e2, 0.6f));
+    for (auto pt : { D2D1::Point2F(WIDTH - 200, r.top + 9), D2D1::Point2F(WIDTH - 150, r.top + 16), D2D1::Point2F(WIDTH - 120, r.top + 7),
+                     D2D1::Point2F(WIDTH - 36, r.top + 12), D2D1::Point2F(260, r.top + 10), D2D1::Point2F(232, r.top + 20) })
+        rt->FillEllipse(D2D1::Ellipse(pt, 0.8f, 0.8f), br);
+    ID2D1PathGeometry* dunes = nullptr;
+    if (SUCCEEDED(fac->CreatePathGeometry(&dunes))) {
+        ID2D1GeometrySink* k = nullptr;
+        if (SUCCEEDED(dunes->Open(&k))) {
+            // far dunes (grey), then near dunes (white)
+            k->BeginFigure(D2D1::Point2F(r.left, r.bottom), D2D1_FIGURE_BEGIN_FILLED);
+            k->AddLine(D2D1::Point2F(r.left, r.bottom - 3));
+            k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(r.left + 150, r.bottom - 3), D2D1::Point2F(r.left + 200, r.bottom - 10), D2D1::Point2F(r.left + 290, r.bottom - 20)));
+            k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(r.left + 350, r.bottom - 27), D2D1::Point2F(r.left + 400, r.bottom - 14), D2D1::Point2F(r.right, r.bottom - 22)));
+            k->AddLine(D2D1::Point2F(r.right, r.bottom));
+            k->EndFigure(D2D1_FIGURE_END_CLOSED);
+            k->Close(); k->Release();
+            br->SetColor(rgb(0x6f7a73)); rt->FillGeometry(dunes, br);
+        }
+        dunes->Release();
+        dunes = nullptr;
+    }
+    if (SUCCEEDED(fac->CreatePathGeometry(&dunes))) {
+        ID2D1GeometrySink* k = nullptr;
+        if (SUCCEEDED(dunes->Open(&k))) {
+            k->BeginFigure(D2D1::Point2F(r.left, r.bottom), D2D1_FIGURE_BEGIN_FILLED);
+            k->AddLine(D2D1::Point2F(r.left, r.bottom - 2));
+            k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(r.left + 140, r.bottom - 2), D2D1::Point2F(r.left + 180, r.bottom - 5), D2D1::Point2F(r.left + 240, r.bottom - 13)));
+            k->AddBezier(D2D1::BezierSegment(D2D1::Point2F(r.left + 300, r.bottom - 20), D2D1::Point2F(r.left + 360, r.bottom - 6), D2D1::Point2F(r.right, r.bottom - 15)));
+            k->AddLine(D2D1::Point2F(r.right, r.bottom));
+            k->EndFigure(D2D1_FIGURE_END_CLOSED);
+            k->Close(); k->Release();
+            br->SetColor(rgb(0xdfe5e1)); rt->FillGeometry(dunes, br);
+        }
+        dunes->Release();
+    }
+    br->SetColor(rgb(0xeef3ef));
+    auto tree = [&](float x, float base, float h) {
+        rt->DrawLine(D2D1::Point2F(x, base), D2D1::Point2F(x + 1, base - h), br, 1.6f);
+        rt->DrawLine(D2D1::Point2F(x + 0.6f, base - h * 0.55f), D2D1::Point2F(x - h * 0.35f, base - h * 0.85f), br, 1.1f);
+        rt->DrawLine(D2D1::Point2F(x + 0.8f, base - h * 0.7f), D2D1::Point2F(x + h * 0.4f, base - h * 1.0f), br, 1.1f);
+        rt->DrawLine(D2D1::Point2F(x + h * 0.2f, base - h * 0.85f), D2D1::Point2F(x + h * 0.3f, base - h * 1.15f), br, 0.9f);
+    };
+    tree(WIDTH - 172, r.bottom - 15, 22);
+    tree(WIDTH - 130, r.bottom - 17, 15);
+    tree(262, r.bottom - 12, 18);
+    bat(mc.x + 7, mc.y + 3, 4.6f);                                      // on the lit edge of the moon
+    bat(mc.x + 3, mc.y - 8, 3.2f);
+    rt->PopAxisAlignedClip();
+    br->SetColor(rgb(0x000000)); rt->DrawRectangle(r, br, 2.5f);
+    br->SetColor(rgb(0xdfe8e2, 0.45f));
+    rt->DrawRectangle(D2D1::RectF(r.left + 3, r.top + 3, r.right - 3, r.bottom - 3), br, 0.8f);
+
+    drawMask(r.left + 8, r.top + 9);
+    text(L"OldFeel", fSerifTitle, D2D1::RectF(r.left + 46, r.top + 2, r.left + 200, r.top + 27), rgb(0xf4f7f4));
+    float tw = textWidth(L"OldFeel", fSerifTitle);
+    text(version, fSub, D2D1::RectF(r.left + 50 + tw, r.top + 6, r.left + 110 + tw, r.top + 24), rgb(0x8fa699));
+    text(THEMES[curTheme].subtitle, fSerifSub, D2D1::RectF(r.left + 46, r.top + 24, r.left + 250, r.top + 42), rgb(0x3ddc84));
+}
+
 // a small black rat (the Rats in the House of the Dead) sitting on a line at height y
 void drawRat(float x, float y) {
     auto ell = [&](float cx, float cy, float rx, float ry, unsigned c) {
@@ -717,23 +872,26 @@ void paint() {
         }
         if (g) { rt->FillRectangle(D2D1::RectF(0, 0, WIDTH, CARD_TOP + 60), g); g->Release(); }
     }
-    if (fyodorStyle()) {                                                // faint snowfall and a few red specks
+    if (fyodorStyle() || ulquiorraStyle()) {                            // snow / white sand, a few red or green specks
+        bool ulq = ulquiorraStyle();
         for (int i = 0; i < 90; i++) {
             float x = std::fmod(i * 137.508f, WIDTH), y = std::fmod(i * 61.73f + i * i * 0.37f, height);
             float rr = 0.6f + std::fmod(i * 0.37f, 1.1f);
             bool red = i % 11 == 0;
-            br->SetColor(red ? rgb(0xa00c22, 0.55f) : rgb(0xdfe8f5, 0.10f + std::fmod(i * 0.13f, 0.18f)));
+            br->SetColor(red ? (ulq ? rgb(0x2fcf7f, 0.5f) : rgb(0xa00c22, 0.55f))
+                             : (ulq ? rgb(0xe6ece8, 0.08f + std::fmod(i * 0.13f, 0.14f)) : rgb(0xdfe8f5, 0.10f + std::fmod(i * 0.13f, 0.18f))));
             rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), red ? rr * 1.3f : rr, red ? rr : rr), br);
         }
     }
     if (FRAME) {                                                        // page margin
         br->SetColor(rgb(FRAME));
         rt->DrawRectangle(D2D1::RectF(3, 3, WIDTH - 3, height - 3), br, 6);
-        if (fyodorStyle()) { br->SetColor(rgb(0xc9a45c, 0.7f)); rt->DrawRectangle(D2D1::RectF(6.5f, 6.5f, WIDTH - 6.5f, height - 6.5f), br, 0.8f); }
+        if (FRAME_LINE) { br->SetColor(rgb(FRAME_LINE, 0.6f)); rt->DrawRectangle(D2D1::RectF(6.5f, 6.5f, WIDTH - 6.5f, height - 6.5f), br, 0.8f); }
     }
 
     drawArt();
     if (fyodorStyle()) drawFyodorHeader();
+    else if (ulquiorraStyle()) drawUlquiorraHeader();
     else {
     drawLogo(PAD, 16);
     text(L"OldFeel", fTitle, D2D1::RectF(PAD + 42, 12, 300, 34), rgb(TEXT));

@@ -255,10 +255,13 @@ report it updating games anyway). Updating stays possible by hand in the Store /
 `client/storeupdates.cpp`; `test/store_test.cpp` checks it against HKCU\Software\OldFeelTest.
 
 ## Themes (Themes tab; client/ui.cpp)
-Three looks, switched live from preview cards and remembered (`client_theme`): **Dark** (default),
+Four looks, switched live from preview cards and remembered (`client_theme`): **Dark** (default),
 **Bunny** (pastel pink, drawn bunny, hearts) and **Fyodor** (Bungo Stray Dogs: frozen navy, frost
 white, blood red and gold trim; an ice header with his star floor, red crystals, a glowing apple, a
 rat and white cape fur; the title in Russian, "Преступление и наказание"; apple knobs; faint snow).
+**Ulquiorra** (Bleach: black, bone white and green; a Hueco Mundo header with a crescent moon, white
+dunes, dead quartz trees and bats for "Murciélago"; his broken hollow mask with green tear lines as the
+logo; hollow-hole knobs; drifting white sand).
 Themes are one table (`THEMES` in ui.cpp): colours, corner radii, logo, subtitle, optional gradient
 Play button, window border and card outlines.
 

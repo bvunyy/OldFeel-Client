@@ -43,7 +43,7 @@ struct App {
     bool loading = false;
 } g;
 
-static const wchar_t* VERSION = L"v1.3";
+static const wchar_t* VERSION = L"v1.4";
 
 // ---------------- helpers ----------------
 
