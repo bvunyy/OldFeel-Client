@@ -254,6 +254,25 @@ registry state. The Xbox app has its own automatic-updates setting: turn that of
 report it updating games anyway). Updating stays possible by hand in the Store / Xbox app.
 `client/storeupdates.cpp`; `test/store_test.cpp` checks it against HKCU\Software\OldFeelTest.
 
+## Themes (Themes tab; client/ui.cpp)
+Three looks, switched live from preview cards and remembered (`client_theme`): **Dark** (default),
+**Bunny** (pastel pink, drawn bunny, hearts) and **Fyodor** (Bungo Stray Dogs: frozen navy, frost
+white, blood red and gold trim; an ice header with his star floor, red crystals, a glowing apple, a
+rat and white cape fur; the title in Russian, "Преступление и наказание"; apple knobs; faint snow).
+Themes are one table (`THEMES` in ui.cpp): colours, corner radii, logo, subtitle, optional gradient
+Play button, window border and card outlines.
+
+**Background art**: any picture per theme (`Choose image...`), copied to `art/<theme>.<ext>` next to
+the client (`client_art_<theme>`), drawn faded behind the panels. A picture on a flat background with
+no transparency gets that background removed (flood fill from the edges). OldFeel ships no artwork:
+official character art can't be redistributed, so players add their own.
+
+## Low latency mode (`low_latency`, Game tab)
+At most one frame in flight: the swap chain is made with FRAME_LATENCY_WAITABLE_OBJECT (unless the
+game asks for it itself), SetMaximumFrameLatency(1), and OldFeel waits on the object after each
+Present; D3D11 games injected later get IDXGIDevice1::SetMaximumFrameLatency instead. Checked with the
+test app on D3D11 and D3D12, VSync on and off, including a ResizeBuffers mid-run.
+
 ## Performance switches (Game tab, v1.2; src/perf.cpp, client/winperf.cpp)
 None of these touch the game's own settings.
 - **Priority boost** (`perf_boost`, live): high CPU priority, power throttling off (EcoQoS off, so

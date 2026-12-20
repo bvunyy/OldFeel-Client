@@ -15,6 +15,13 @@ constexpr unsigned ALL = 0xFFFFFFFFu;
 constexpr unsigned tab(int i) { return 1u << i; }
 
 void tabs(const std::vector<std::wstring>& names);
+void setTheme(const std::wstring& name);   // "dark" (default), "bunny", "fyodor"; works before and after start
+void themePicker(int id, unsigned tabs);     // preview cards of every theme; Changed when one is picked
+std::wstring themeId(int index);
+std::wstring themeName(int index);
+bool setArt(const std::wstring& path);       // background art behind the panels; "" = none; false if it can't be read
+void buttonRow(int id, unsigned tabs, const std::wstring& label, int button1, const std::wstring& text1,
+               int button2, const std::wstring& text2);   // label + small text (setValueText) + two buttons
 void toggle(int id, unsigned tabs, const std::wstring& label, const std::wstring& sub = L"", bool indent = false);
 void segment(int id, unsigned tabs, const std::vector<std::wstring>& items, bool indent = true);
 void slider(int id, unsigned tabs, const std::wstring& label, int lo, int hi, int val, bool indent = false);

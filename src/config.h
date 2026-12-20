@@ -22,6 +22,7 @@ struct Config {
     bool  perfPower = false;          // Best performance power mode while the game runs (live)
     bool  cullEntities = false;       // work in progress: hooks the entity draw and only measures (game start)
     bool  fpsCounter = false;         // FPS counter in the game window's corner (live)
+    bool  lowLatency = false;         // one frame in flight (waitable swap chain needs Play; D3D11 fallback live)
     bool  vsyncOff = false;           // present without vsync, tearing allowed (uncaps FPS); live, but tearing needs Play
 };
 

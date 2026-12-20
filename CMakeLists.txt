@@ -87,7 +87,8 @@ add_executable(OldFeelClient WIN32 client/main.cpp client/ui.cpp client/winperf.
     client/estn.cpp client/storeupdates.cpp shared/inject.cpp ${EMBED_DIR}/embedded.rc)
 target_compile_definitions(OldFeelClient PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_include_directories(OldFeelClient PRIVATE ${CMAKE_SOURCE_DIR}/client)
-target_link_libraries(OldFeelClient PRIVATE comctl32 shell32 ole32 windowscodecs d2d1 dwrite dwmapi)
+target_link_libraries(OldFeelClient PRIVATE comctl32 shell32 ole32 windowscodecs d2d1 dwrite dwmapi comdlg32)
+
 add_dependencies(OldFeelClient embed_files)
 
 # Test for the client's pack logic (run against a fake Users folder, see test/packs_test.cpp)

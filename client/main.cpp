@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <shellapi.h>
+#include <commdlg.h>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -27,7 +28,7 @@ static const wchar_t* GAME_EXE = L"Minecraft.Windows.exe";
 
 enum Id {
     ID_HANDBOB = 100, ID_HB_NORMAL, ID_HB_JAVA, ID_SWING, ID_LOOK, ID_HURTCOL, ID_FP118, ID_SKY118, ID_SKYFIX, ID_SKYSHIFT, ID_PROFILE, ID_APPLY,
-    ID_HC_ON = 200, ID_SHADERS, ID_STRENGTH, ID_DURATION, ID_MODE, ID_DIP, ID_ANGLE, ID_FRONTDIP, ID_FLIP, ID_PATHS, ID_VSYNC, ID_FPS, ID_BOOST, ID_POWER, ID_CULL,
+    ID_HC_ON = 200, ID_SHADERS, ID_STRENGTH, ID_DURATION, ID_MODE, ID_DIP, ID_ANGLE, ID_FRONTDIP, ID_FLIP, ID_PATHS, ID_VSYNC, ID_FPS, ID_BOOST, ID_POWER, ID_CULL, ID_LATENCY, ID_THEME, ID_ART, ID_ART_PICK, ID_ART_CLEAR,
     ID_PLAY = 300, ID_INJECT, ID_STATUS, ID_NOUPDATE, ID_GAMEBAR,
     TIMER_STATUS = 1, TIMER_WAITGAME = 2,
 };
@@ -42,7 +43,7 @@ struct App {
     bool loading = false;
 } g;
 
-static const wchar_t* VERSION = L"v1.2";
+static const wchar_t* VERSION = L"v1.3";
 
 // ---------------- helpers ----------------
 
@@ -68,10 +69,10 @@ static const int PATHS_VALUE[] = { 3, 1, 2 };   // combo index -> hurtcam_paths
 
 static void refreshLabels() {
     wchar_t buf[64];
-    swprintf(buf, 64, L"%d%% (%.1f°)", slider(ID_STRENGTH), 14.0 * slider(ID_STRENGTH) / 100.0); ui::setValueText(ID_STRENGTH, buf);
+    swprintf(buf, 64, L"%d%% (%.1fÂ°)", slider(ID_STRENGTH), 14.0 * slider(ID_STRENGTH) / 100.0); ui::setValueText(ID_STRENGTH, buf);
     swprintf(buf, 64, L"%d ms", slider(ID_DURATION)); ui::setValueText(ID_DURATION, buf);
-    swprintf(buf, 64, L"%d°", slider(ID_DIP)); ui::setValueText(ID_DIP, buf);
-    swprintf(buf, 64, L"%d°", slider(ID_ANGLE)); ui::setValueText(ID_ANGLE, buf);
+    swprintf(buf, 64, L"%dÂ°", slider(ID_DIP)); ui::setValueText(ID_DIP, buf);
+    swprintf(buf, 64, L"%dÂ°", slider(ID_ANGLE)); ui::setValueText(ID_ANGLE, buf);
     swprintf(buf, 64, L"%+.2f", slider(ID_SKYSHIFT) / 100.0); ui::setValueText(ID_SKYSHIFT, buf);
     ui::enable(ID_SKYSHIFT, checked(ID_SKYFIX));
     int mode = comboSel(ID_MODE);
@@ -88,6 +89,7 @@ static void saveHurtcam() {
     g.ini->set("hurtcam", checked(ID_HC_ON) ? "1" : "0");
     g.ini->set("shaders", checked(ID_SHADERS) ? "1" : "0");
     g.ini->set("vsync_off", checked(ID_VSYNC) ? "1" : "0");
+    g.ini->set("low_latency", checked(ID_LATENCY) ? "1" : "0");
     g.ini->set("fps_counter", checked(ID_FPS) ? "1" : "0");
     g.ini->set("perf_boost", checked(ID_BOOST) ? "1" : "0");
     g.ini->set("perf_power", checked(ID_POWER) ? "1" : "0");
@@ -246,7 +248,7 @@ static void updateStatusLine() {
 
 static void build() {
     using ui::tab;
-    ui::tabs({ L"Visuals", L"Sky and shaders", L"Hurt camera", L"Game" });
+    ui::tabs({ L"Visuals", L"Sky and shaders", L"Hurt camera", L"Game", L"Themes" });
 
     ui::toggle(ID_HANDBOB, tab(0), L"1.16 hand bob", L"The 1.16.20 walking bob, also with View Bobbing on");
     ui::segment(ID_HB_JAVA, tab(0), { L"Normal", L"For Java 1.7 Animations pack" });
@@ -281,10 +283,15 @@ static void build() {
 
     ui::toggle(ID_FPS, tab(3), L"FPS counter", L"FPS, frame time and 1% low in the game's corner");
     ui::toggle(ID_VSYNC, tab(3), L"VSync off", L"Uncaps FPS; start the game with Play");
+    ui::toggle(ID_LATENCY, tab(3), L"Low latency mode", L"One frame queued: clicks show sooner; start with Play");
     ui::toggle(ID_BOOST, tab(3), L"Priority boost", L"CPU and GPU priority, fast cores, 1 ms timer");
     ui::toggle(ID_POWER, tab(3), L"Best performance power mode", L"Only while Minecraft runs; put back after");
     ui::toggle(ID_GAMEBAR, tab(3), L"Turn off Game Bar capture", L"Background recording costs FPS; untick to undo");
     ui::toggle(ID_NOUPDATE, tab(3), L"Stop Microsoft Store auto-updates", L"Keeps Minecraft on this version; asks for admin");
+
+    ui::caption(tab(4), L"Pick a look; it changes straight away and is remembered.");
+    ui::themePicker(ID_THEME, tab(4));
+    ui::buttonRow(ID_ART, tab(4), L"Background art", ID_ART_PICK, L"Choose image...", ID_ART_CLEAR, L"Remove");
 
     ui::footer(ID_PLAY, L"Play", ID_INJECT, L"Inject");
 }
@@ -295,6 +302,7 @@ static void loadState() {
     check(ID_HC_ON, i.get("hurtcam", "1") == "1");
     check(ID_SHADERS, i.get("shaders", "0") == "1");
     check(ID_VSYNC, i.get("vsync_off", "0") == "1");
+    check(ID_LATENCY, i.get("low_latency", "0") == "1");
     check(ID_FPS, i.get("fps_counter", "0") == "1");
     check(ID_BOOST, i.get("perf_boost", "0") == "1");
     check(ID_POWER, i.get("perf_power", "0") == "1");
@@ -336,9 +344,54 @@ static void loadState() {
     refreshLabels();
 }
 
+// ---------------- background art (per theme, picked by the player; OldFeel ships none) ----------------
+
+static std::string artKey() { return "client_art_" + narrow(ui::themeId(ui::sel(ID_THEME))); }
+
+static void loadArtForTheme() {
+    g.ini->load();
+    std::string rel = g.ini->get(artKey(), "");
+    fs::path p = rel.empty() ? fs::path() : g.dir / fs::path(rel);
+    std::error_code ec;
+    if (rel.empty() || !fs::exists(p, ec)) {
+        ui::setArt(L"");
+        ui::setValueText(ID_ART, L"None: pick any picture to show behind this theme");
+        return;
+    }
+    bool ok = ui::setArt(p.wstring());
+    ui::setValueText(ID_ART, ok ? p.filename().wstring() : L"Couldn't read " + p.filename().wstring());
+}
+
+static void pickArt() {
+    wchar_t file[MAX_PATH] = L"";
+    OPENFILENAMEW ofn{ sizeof(ofn) };
+    ofn.hwndOwner = g.wnd;
+    ofn.lpstrFilter = L"Pictures (*.png;*.jpg;*.jpeg;*.webp;*.bmp)\0*.png;*.jpg;*.jpeg;*.webp;*.bmp\0All files\0*.*\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&ofn)) return;
+    fs::path src(file);
+    std::wstring ext = src.extension().wstring();
+    fs::path rel = fs::path(L"art") / (ui::themeId(ui::sel(ID_THEME)) + ext);
+    std::error_code ec;
+    fs::create_directories(g.dir / L"art", ec);
+    fs::copy_file(src, g.dir / rel, fs::copy_options::overwrite_existing, ec);
+    if (ec) { setStatus(L"Couldn't copy the picture: " + std::wstring(ec.message().begin(), ec.message().end())); return; }
+    g.ini->load(); g.ini->set(artKey(), rel.string()); g.ini->save();
+    loadArtForTheme();
+    setStatus(L"Background art set for the " + ui::themeName(ui::sel(ID_THEME)) + L" theme.");
+}
+
 static void onEvent(int id, ui::Ev ev) {
     if (ev == ui::Ev::Clicked) {
         if (id == ID_APPLY) applyVisuals();
+        else if (id == ID_ART_PICK) pickArt();
+        else if (id == ID_ART_CLEAR) {
+            g.ini->load(); g.ini->set(artKey(), ""); g.ini->save();
+            loadArtForTheme();
+            setStatus(L"Background art removed for the " + ui::themeName(ui::sel(ID_THEME)) + L" theme.");
+        }
         else if (id == ID_PLAY) play();
         else if (id == ID_INJECT) tryInject();
         return;
@@ -365,6 +418,19 @@ static void onEvent(int id, ui::Ev ev) {
             setStatus(L"Game Bar capture is back to how it was.");
         }
         check(ID_GAMEBAR, gameBarCaptureOff());
+        return;
+    case ID_THEME: {
+        std::wstring id = ui::themeId(ui::sel(ID_THEME));
+        g.ini->load(); g.ini->set("client_theme", narrow(id)); g.ini->save();
+        ui::setTheme(id);
+        loadArtForTheme();
+        setStatus(L"Theme: " + ui::themeName(ui::sel(ID_THEME)) + L".");
+        return;
+    }
+    case ID_LATENCY:
+        saveHurtcam();
+        setStatus(checked(ID_LATENCY) ? L"Low latency on: start the game with Play (a running game only gets it partly)."
+                                      : L"Low latency off (applies live).");
         return;
     case ID_BOOST:
         saveHurtcam();
@@ -467,10 +533,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     loadState();
     g.wnd = CreateWindowW(wc.lpszClassName, L"OldFeel", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                           CW_USEDEFAULT, CW_USEDEFAULT, 480, 640, nullptr, nullptr, inst, nullptr);
+    { std::string th = g.ini->get("client_theme", ""); ui::setTheme(std::wstring(th.begin(), th.end())); }
     if (!ui::start(g.wnd, onEvent, VERSION)) {
         MessageBoxW(nullptr, L"Couldn't start the window's graphics (Direct2D).", L"OldFeel", MB_ICONERROR);
         return 1;
     }
+    loadArtForTheme();
     if (!setupNote.empty()) setStatus(setupNote);
     if (g.packs.empty()) setStatus(L"No packs found next to the client (packs\\ folder missing).");
     if (g.profiles.empty()) setStatus(L"No Minecraft profile found under %APPDATA%\\Minecraft Bedrock\\Users.");
