@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "OldFeel Client: all 1.16 / 1.18 visuals",
+    "description": "Hand bob, item swing, first person, look and sky in one pack. Visual only.",
+    "uuid": "dffd2221-c87c-58c2-97de-5db95b516de1",
+    "version": [
+      1,
+      0,
+      12
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "16f13876-b444-5036-b00f-db73a0d530a8",
+      "version": [
+        1,
+        0,
+        12
+      ]
+    }
+  ]
+}

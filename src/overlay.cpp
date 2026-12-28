@@ -1,4 +1,4 @@
-// FPS counter: a small click-through window kept over the top-left corner of the game.
+// FPS counter: a small click-through window kept over the bottom-left corner of the game.
 // It never touches the game's rendering (no cost to the game's frame rate, works on D3D11 and
 // D3D12 alike). Frame times come from the Present hook with the high-resolution timer:
 //   FPS      frames shown in the last second / the time they took (updated twice a second)
@@ -14,9 +14,12 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 #include <vector>
 #include "config.h"
+#include "display.h"
 #include "log.h"
+#include "netwatch.h"
 
 namespace {
 
@@ -77,26 +80,36 @@ void savePng(Gdiplus::Bitmap& bmp, const std::wstring& path) {
         if (wcscmp(enc[i].MimeType, L"image/png") == 0) { bmp.Save(path.c_str(), &enc[i].Clsid, nullptr); return; }
 }
 SIZE g_size{ 0, 0 };
-std::wstring g_line1, g_line2;
+std::wstring g_line1, g_line2, g_line3;      // empty lines are left out
+std::mutex g_noticeMu;
+std::wstring g_notice;
+ULONGLONG g_noticeUntil = 0;
+
+std::wstring currentNotice() {
+    std::lock_guard<std::mutex> l(g_noticeMu);
+    return GetTickCount64() < g_noticeUntil ? g_notice : std::wstring();
+}
 UINT g_dpi = 96;
 
-// draws the pill into a premultiplied 32-bit bitmap and hands it to the layered window
-void render(POINT at) {
+// draws the pill into a premultiplied 32-bit bitmap and hands it to the layered window; corner = its
+// bottom left. A notice goes on top, so the counter underneath stays where it is.
+void render(POINT corner) {
     using namespace Gdiplus;
     const float k = g_dpi / 96.0f;
     FontFamily fam(L"Segoe UI");
     Font bigFont(&fam, 17 * k, FontStyleBold, UnitPixel), smallFont(&fam, 11.5f * k, FontStyleRegular, UnitPixel);
-    RectF r1, r2;
+    RectF r1, r2, r3;
     {
         Bitmap probe(1, 1, PixelFormat32bppPARGB);
         Graphics g(&probe);
         g.SetTextRenderingHint(TextRenderingHintAntiAlias);
-        g.MeasureString(g_line1.c_str(), -1, &bigFont, PointF(0, 0), &r1);
-        g.MeasureString(g_line2.c_str(), -1, &smallFont, PointF(0, 0), &r2);
+        if (!g_line1.empty()) g.MeasureString(g_line1.c_str(), -1, &bigFont, PointF(0, 0), &r1);
+        if (!g_line2.empty()) g.MeasureString(g_line2.c_str(), -1, &smallFont, PointF(0, 0), &r2);
+        if (!g_line3.empty()) g.MeasureString(g_line3.c_str(), -1, &smallFont, PointF(0, 0), &r3);
     }
-    const float padX = 8 * k, padY = 4 * k, gap = -2 * k;
-    int w = (int)std::ceil((std::max)(r1.Width, r2.Width) + 2 * padX);
-    int h = (int)std::ceil(r1.Height + gap + r2.Height + 2 * padY);
+    const float padX = 8 * k, padY = 4 * k, gap = g_line1.empty() ? 0 : -2 * k;
+    int w = (int)std::ceil((std::max)((std::max)(r1.Width, r2.Width), r3.Width) + 2 * padX);
+    int h = (int)std::ceil(r1.Height + gap + r2.Height + r3.Height + 2 * padY);
 
     BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
@@ -120,16 +133,20 @@ void render(POINT at) {
         pill.CloseFigure();
         SolidBrush bg(Color(120, 0, 0, 0));
         g.FillPath(&bg, &pill);
-        SolidBrush shadow(Color(150, 0, 0, 0)), white(Color(255, 255, 255, 255)), grey(Color(255, 200, 200, 200));
+        SolidBrush shadow(Color(150, 0, 0, 0)), white(Color(255, 255, 255, 255)), grey(Color(255, 200, 200, 200)), amber(Color(255, 255, 196, 92));
         float s = (std::max)(1.0f, k);
-        g.DrawString(g_line1.c_str(), -1, &bigFont, PointF(padX + s, padY + s), &shadow);
-        g.DrawString(g_line1.c_str(), -1, &bigFont, PointF(padX, padY), &white);
-        float y2 = padY + r1.Height + gap;
+        float y1 = padY + r3.Height;
+        g.DrawString(g_line1.c_str(), -1, &bigFont, PointF(padX + s, y1 + s), &shadow);
+        g.DrawString(g_line1.c_str(), -1, &bigFont, PointF(padX, y1), &white);
+        float y2 = y1 + r1.Height + gap;
         g.DrawString(g_line2.c_str(), -1, &smallFont, PointF(padX + s, y2 + s), &shadow);
         g.DrawString(g_line2.c_str(), -1, &smallFont, PointF(padX, y2), &grey);
+        float y3 = padY;
+        g.DrawString(g_line3.c_str(), -1, &smallFont, PointF(padX + s, y3 + s), &shadow);
+        g.DrawString(g_line3.c_str(), -1, &smallFont, PointF(padX, y3), &amber);
         if (!g_testPng.empty()) savePng(bmp, g_testPng);
     }
-    SIZE sz{ w, h }; POINT src{ 0, 0 };
+    SIZE sz{ w, h }; POINT src{ 0, 0 }, at{ corner.x, corner.y - h };
     BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
     UpdateLayeredWindow(g_wnd, screen, &at, &sz, mem, &src, 0, &bf, ULW_ALPHA);
     g_size = sz;
@@ -139,17 +156,20 @@ void render(POINT at) {
 void tick(int& n) {
     HWND game = g_game.load();
     HWND root = game ? GetAncestor(game, GA_ROOT) : nullptr;
-    bool show = g_cfg.fpsCounter && root && IsWindow(root) && !IsIconic(root) &&
+    displayTick(root);
+    std::wstring notice = currentNotice();
+    std::wstring net = netCounterLine();
+    bool show = (g_cfg.fpsCounter || !net.empty() || !notice.empty()) && root && IsWindow(root) && !IsIconic(root) &&
                 (GetForegroundWindow() == root || !g_testPng.empty());
     if (!show) { if (IsWindowVisible(g_wnd)) ShowWindow(g_wnd, SW_HIDE); n = 0; return; }
 
     RECT rc; GetClientRect(game, &rc);
-    POINT at{ rc.left, rc.top }; ClientToScreen(game, &at);
+    POINT at{ rc.left, rc.bottom }; ClientToScreen(game, &at);
     UINT dpi = GetDpiForWindow(game); if (!dpi) dpi = 96;
     int m = MulDiv(8, dpi, 96);
-    at.x += m; at.y += m;
+    at.x += m; at.y -= m;
 
-    bool refresh = (n++ % 5) == 0 || dpi != g_dpi || !IsWindowVisible(g_wnd);   // text twice a second
+    bool refresh = (n++ % 5) == 0 || notice != g_line3 || dpi != g_dpi || !IsWindowVisible(g_wnd);   // text twice a second
     if (refresh) {
         g_dpi = dpi;
         Stats s = compute();
@@ -158,9 +178,13 @@ void tick(int& n) {
             swprintf(a, 64, L"%.0f FPS", s.fps);
             swprintf(b, 96, L"%.1f ms   1%% low %.0f", s.ms, s.low);
         } else { swprintf(a, 64, L"-- FPS"); swprintf(b, 96, L"no frames"); }
-        g_line1 = a; g_line2 = b;
+        g_line1 = g_cfg.fpsCounter ? a : L"";
+        g_line2 = g_cfg.fpsCounter ? b : L"";
+        if (!net.empty()) g_line2 += (g_line2.empty() ? L"" : L"\n") + net;
+        g_line3 = notice;
         render(at);
     } else {
+        at.y -= g_size.cy;
         UpdateLayeredWindow(g_wnd, nullptr, &at, nullptr, nullptr, nullptr, 0, nullptr, 0);   // follow the window
     }
     if (!IsWindowVisible(g_wnd)) ShowWindow(g_wnd, SW_SHOWNOACTIVATE);
@@ -202,9 +226,16 @@ void fpsFrame(HWND game) {
     if (game) g_game.store(game, std::memory_order_relaxed);
 }
 
+void overlayNotice(const std::wstring& text) {
+    std::lock_guard<std::mutex> l(g_noticeMu);
+    g_notice = text;
+    g_noticeUntil = GetTickCount64() + 12000;
+}
+
 void startOverlay() {
     QueryPerformanceFrequency(&g_freq);
     wchar_t test[MAX_PATH];
     if (GetEnvironmentVariableW(L"OLDFEEL_FPS_TEST", test, MAX_PATH)) g_testPng = test;
+    if (GetEnvironmentVariableW(L"OLDFEEL_NOTICE_TEST", test, MAX_PATH)) overlayNotice(test);
     if (HANDLE t = CreateThread(nullptr, 0, thread, nullptr, 0, nullptr)) CloseHandle(t);
 }

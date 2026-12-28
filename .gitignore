@@ -16,3 +16,7 @@ shaders/out_sky/
 /*.mcpack
 # players' own background art (not shipped)
 art/
+# what the running client and DLL write next to themselves
+frame_timer*
+pc_watch.txt
+*_restore.txt

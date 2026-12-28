@@ -5,6 +5,11 @@
 #include "log.h"
 #include "overlay.h"
 #include "perf.h"
+#include "display.h"
+#include "pcwatch.h"
+#include "frametimer.h"
+#include "effects.h"
+#include "netwatch.h"
 
 static HMODULE g_self = nullptr;
 
@@ -23,7 +28,12 @@ static DWORD WINAPI init(LPVOID) {
 
     // Next most urgent: the game makes its swap chain soon after start, and tearing can only be
     // allowed at that moment.
+    displayInit(g_self);
     startOverlay();
+    startPcWatch(g_self);
+    startFrameTimer(g_self);
+    startEffects();
+    startNetWatch(g_self);
     installVsync();
     MH_EnableHook(MH_ALL_HOOKS);
 

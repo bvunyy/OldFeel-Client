@@ -1,0 +1,5 @@
+copy look_118
+copy sky_118
+has swing
+has firstperson_118
+has hand_bob_javaanims

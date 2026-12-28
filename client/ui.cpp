@@ -119,6 +119,8 @@ constexpr float WIDTH = 480, PAD = 16, CARD_TOP = 108, FOOTER_H = 132;
 float height = 640;
 
 std::wstring statusText;
+std::wstring reportTitle;                    // results panel over the card; any click or Esc closes it
+std::vector<ReportLine> reportLines;
 Dot statusDot = Dot::None;
 
 // interaction
@@ -209,9 +211,12 @@ D2D1_COLOR_F faded(D2D1_COLOR_F c, bool enabled) { if (!enabled) c.a *= 0.38f; r
 void layout() {
     // tabs: pills left to right
     tabRects.clear();
+    float words = 0;                                  // tabs always end inside the card, whatever the theme's font
+    for (const auto& t : TABS) words += textWidth(t, fTab);
+    const float tabPad = std::clamp((WIDTH - 2 * PAD - words) / std::max<size_t>(1, TABS.size()) - 4, 6.0f, 26.0f);
     float x = PAD;
     for (const auto& t : TABS) {
-        float w = textWidth(t, fTab) + 26;
+        float w = textWidth(t, fTab) + tabPad;
         tabRects.push_back(D2D1::RectF(x, 66, x + w, 96));
         x += w + 4;
     }
@@ -237,8 +242,9 @@ void layout() {
             break;
         }
         case K::Buttons:
-            w.btn2 = D2D1::RectF(right - 84, cy - 15, right, cy + 15);
-            w.btn = D2D1::RectF(right - 84 - 8 - 124, cy - 15, right - 84 - 8, cy + 15);
+            w.btn2 = w.btn2Id ? D2D1::RectF(right - 84, cy - 15, right, cy + 15) : D2D1::RectF(0, 0, 0, 0);
+            w.btn = w.btn2Id ? D2D1::RectF(right - 84 - 8 - 124, cy - 15, right - 84 - 8, cy + 15)
+                             : D2D1::RectF(right - 108, cy - 15, right, cy + 15);
             w.box = w.r;
             break;
         default: w.box = w.r;
@@ -417,7 +423,7 @@ void drawRow(const Wd& w, bool lastInCard, bool nextIndented) {
         text(w.label, fBody, D2D1::RectF(left, w.r.top + 6, w.btn.left - 10, w.r.top + 26), faded(rgb(TEXT), w.enabled));
         text(w.valueText, fSub, D2D1::RectF(left, w.r.top + 25, w.btn.left - 10, w.r.top + 43), faded(rgb(TEXT2), w.enabled));
         drawButton(w.btn, w.btnText, false, w.btnHover, w.enabled, fSmall);
-        drawButton(w.btn2, w.btn2Text, false, w.btn2Hover, w.enabled, fSmall);
+        if (w.btn2Id) drawButton(w.btn2, w.btn2Text, false, w.btn2Hover, w.enabled, fSmall);
         break;
     case K::Themes:
         for (int i = 0; i < THEME_COUNT; i++) drawThemeCard(THEMES[i], themeCardRect(w, i), i == w.sel, hot >= 0 && &W[hot] == &w && hotPart == i);
@@ -935,6 +941,44 @@ void paint() {
     }
     text(statusText, fStatus, D2D1::RectF(sx, sy, WIDTH - PAD, height - 10), rgb(TEXT2));
 
+    if (!reportLines.empty()) {
+        D2D1_RECT_F r = D2D1::RectF(PAD, CARD_TOP, WIDTH - PAD, height - FOOTER_H - 14);
+        fill(r, R_CARD, rgb(CARD));
+        stroke(r, R_CARD, rgb(ACCENT), 1.5f);
+        text(reportTitle, fBtn, D2D1::RectF(r.left + 18, r.top + 12, r.right - 18, r.top + 36), rgb(TEXT));
+        float y = r.top + 48;
+        for (const auto& l : reportLines) {
+            IDWriteTextLayout* tl = nullptr;                  // each finding takes the height its text needs
+            float w = r.right - r.left - 54;
+            if (FAILED(dw->CreateTextLayout(l.text.c_str(), (UINT32)l.text.size(), fStatus, w, 400, &tl))) continue;
+            DWRITE_TEXT_METRICS m{};
+            tl->GetMetrics(&m);
+            if (y + m.height > r.bottom - 34) { tl->Release(); break; }
+            br->SetColor(rgb(l.dot == Dot::Green ? ACCENT : l.dot == Dot::Amber ? AMBER : TEXT3));
+            if (l.dot == Dot::Amber) {                        // a different shape too, not only a colour
+                ID2D1PathGeometry* g = nullptr;
+                if (SUCCEEDED(fac->CreatePathGeometry(&g))) {
+                    ID2D1GeometrySink* k = nullptr;
+                    if (SUCCEEDED(g->Open(&k))) {
+                        k->BeginFigure(D2D1::Point2F(r.left + 23, y + 3), D2D1_FIGURE_BEGIN_FILLED);
+                        k->AddLine(D2D1::Point2F(r.left + 28, y + 13));
+                        k->AddLine(D2D1::Point2F(r.left + 18, y + 13));
+                        k->EndFigure(D2D1_FIGURE_END_CLOSED);
+                        k->Close(); k->Release();
+                        rt->FillGeometry(g, br);
+                    }
+                    g->Release();
+                }
+            } else rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + 23, y + 8), 4, 4), br);
+            br->SetColor(rgb(l.dot == Dot::Grey ? TEXT2 : TEXT));
+            fStatus->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+            rt->DrawTextLayout(D2D1::Point2F(r.left + 38, y), tl, br);
+            y += m.height + 12;
+            tl->Release();
+        }
+        text(L"Click anywhere to close", fSub, D2D1::RectF(r.left + 18, r.bottom - 28, r.right - 18, r.bottom - 8), rgb(TEXT3), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
     // open dropdown list on top of everything
     if (open >= 0) {
         const Wd& w = W[open];
@@ -1046,6 +1090,7 @@ void openList(int i) {
 }
 
 void mouseMove(float x, float y) {
+    if (!reportLines.empty()) { if (hot >= 0 || hotTab >= 0) { hot = hotTab = -1; startAnim(); } return; }
     if (dragging >= 0) { sliderTo(W[dragging], x); return; }
     if (open >= 0) {
         int ph = in(pop, x, y) ? std::clamp(int((y - pop.top - 4) / 30), 0, (int)W[open].items.size() - 1) : -1;
@@ -1060,6 +1105,7 @@ void mouseMove(float x, float y) {
 }
 
 void mouseDown(float x, float y) {
+    if (!reportLines.empty()) { reportLines.clear(); invalidate(); return; }
     if (open >= 0) {
         Wd& w = W[open];
         if (in(pop, x, y)) {
@@ -1247,6 +1293,7 @@ bool handle(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
     case WM_LBUTTONDOWN: { float x, y; dip(lp, x, y); mouseDown(x, y); result = 0; return true; }
     case WM_LBUTTONUP: { float x, y; dip(lp, x, y); mouseUp(x, y); result = 0; return true; }
     case WM_KEYDOWN:
+        if (wp == VK_ESCAPE && !reportLines.empty()) { reportLines.clear(); invalidate(); result = 0; return true; }
         if (wp == VK_ESCAPE && open >= 0) { open = -1; invalidate(); result = 0; return true; }
         return false;
     case WM_SETCURSOR:
@@ -1279,6 +1326,10 @@ void enable(int id, bool on) { if (Wd* w = find(id)) { if (w->enabled != on) { w
 void setValueText(int id, const std::wstring& s) { if (Wd* w = find(id)) { w->valueText = s; if (wnd) invalidate(); } }
 void setLabel(int id, const std::wstring& s) {
     if (Wd* w = find(id)) { if (w->btnId == id) w->btnText = s; else w->label = s; if (wnd) invalidate(); }
+}
+void showReport(const std::wstring& title, const std::vector<ReportLine>& lines) {
+    reportTitle = title; reportLines = lines; open = -1;
+    if (wnd) invalidate();
 }
 void setStatus(const std::wstring& s, Dot d) {
     statusText = s; statusDot = d;

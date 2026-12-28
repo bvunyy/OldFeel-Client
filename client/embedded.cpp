@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <set>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -54,6 +55,7 @@ std::wstring unpackEmbedded(const fs::path& dir) {
 
     if (resource(IDR_OLDFEEL_PACKS, d, n) && n >= 4) {
         size_t p = 0, written = 0, failed = 0;
+        std::set<fs::path> shipped, folders;
         auto u32 = [&](uint32_t& v) { if (p + 4 > n) return false; std::memcpy(&v, d + p, 4); p += 4; return true; };
         auto u16 = [&](uint16_t& v) { if (p + 2 > n) return false; std::memcpy(&v, d + p, 2); p += 2; return true; };
         uint32_t count = 0;
@@ -66,11 +68,22 @@ std::wstring unpackEmbedded(const fs::path& dir) {
             if (!u32(size) || p + size > n) break;
             fs::path rp(rel);
             if (rp.is_absolute() || rel.find(u8"..") != std::u8string::npos) { p += size; continue; }
+            shipped.insert((dir / L"packs" / rp).lexically_normal());
+            folders.insert(*rp.begin());
             Put r = putFile(dir / L"packs" / rp, d + p, size);
             p += size;
             if (r == Put::Written) written++;
             else if (r == Put::Failed) failed++;
         }
+        // files an older version had in these packs (e.g. the armour in the 1.18 look) would be installed again
+        if (shipped.size() == count)
+            for (const auto& name : folders) {
+                std::error_code ec;
+                std::vector<fs::path> old;
+                for (const auto& f : fs::recursive_directory_iterator(dir / L"packs" / name, ec))
+                    if (f.is_regular_file(ec) && !shipped.count(f.path().lexically_normal())) old.push_back(f.path());
+                for (const auto& f : old) fs::remove(f, ec);
+            }
         if (written) note += L"Installed " + std::to_wstring(written) + L" pack file(s). ";
         if (failed) note += std::to_wstring(failed) + L" pack file(s) couldn't be written. ";
     }

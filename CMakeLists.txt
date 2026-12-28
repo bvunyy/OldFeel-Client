@@ -42,6 +42,13 @@ add_library(OldFeel SHARED
     src/hurttilt.cpp
     src/overlay.cpp
     src/perf.cpp
+    src/framelimit.cpp
+    src/display.cpp
+    src/pcwatch.cpp
+    src/frametimer.cpp
+    src/zonehooks.cpp
+    src/effects.cpp
+    src/netwatch.cpp shared/netcheck.cpp shared/steadywifi.cpp
     src/profsig.cpp
     src/hooks/hurtcam.cpp src/hooks/shaderswap.cpp src/hooks/vsync.cpp src/hooks/cull.cpp)
 target_include_directories(OldFeel PRIVATE src)
@@ -83,11 +90,11 @@ add_custom_target(embed_files DEPENDS ${EMBED_DIR}/packs.bin ${EMBED_DIR}/OldFee
 configure_file(client/embedded.rc.in ${EMBED_DIR}/embedded.rc @ONLY)
 set_source_files_properties(${EMBED_DIR}/embedded.rc PROPERTIES OBJECT_DEPENDS "${EMBED_DIR}/packs.bin;${EMBED_DIR}/OldFeel.dll;${EMBED_DIR}/estn.kit;${EMBED_DIR}/sky.kit")
 
-add_executable(OldFeelClient WIN32 client/main.cpp client/ui.cpp client/winperf.cpp client/ini.cpp client/packs.cpp client/skyfix.cpp client/embedded.cpp
-    client/estn.cpp client/storeupdates.cpp shared/inject.cpp ${EMBED_DIR}/embedded.rc)
+add_executable(OldFeelClient WIN32 client/main.cpp client/ui.cpp client/winperf.cpp client/pccheck.cpp client/lowend.cpp client/netreport.cpp client/ini.cpp client/packs.cpp client/skyfix.cpp client/embedded.cpp
+    client/estn.cpp client/storeupdates.cpp shared/inject.cpp shared/netcheck.cpp shared/steadywifi.cpp ${EMBED_DIR}/embedded.rc)
 target_compile_definitions(OldFeelClient PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_include_directories(OldFeelClient PRIVATE ${CMAKE_SOURCE_DIR}/client)
-target_link_libraries(OldFeelClient PRIVATE comctl32 shell32 ole32 windowscodecs d2d1 dwrite dwmapi comdlg32)
+target_link_libraries(OldFeelClient PRIVATE comctl32 shell32 ole32 windowscodecs d2d1 dwrite dwmapi comdlg32 d3d11 dxgi)
 
 add_dependencies(OldFeelClient embed_files)
 
@@ -120,3 +127,21 @@ target_link_libraries(store_test PRIVATE shell32 advapi32)
 
 # finder for game functions by profiler zone (used by the entity culling hook)
 add_executable(profsig_test test/profsig_test.cpp src/profsig.cpp)
+
+# rules behind the FPS cap, the watcher and the PC check (made-up readings and files)
+add_executable(pcperf_test test/pcperf_test.cpp client/lowend.cpp client/pccheck.cpp client/packs.cpp client/skyfix.cpp client/winperf.cpp)
+target_compile_definitions(pcperf_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+target_link_libraries(pcperf_test PRIVATE shell32 ole32 windowscodecs d3d11 dxgi)
+
+# the connection check's judging and wording, and Steady Wi-Fi's restore file
+add_executable(net_test test/net_test.cpp client/netreport.cpp shared/netcheck.cpp shared/steadywifi.cpp)
+target_compile_definitions(net_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+
+# the frame timer's bookkeeping, pass-through hooks and summary; with the game's exe also its function list
+add_executable(frametimer_test test/frametimer_test.cpp src/profsig.cpp)
+target_compile_definitions(frametimer_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(frametimer_test PRIVATE minhook)
+
+# the hurt camera against a simulated match, long-session situations included
+add_executable(hurttilt_test test/hurttilt_test.cpp src/hurttilt.cpp src/rotation.cpp)
+target_compile_definitions(hurttilt_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

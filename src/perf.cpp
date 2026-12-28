@@ -59,8 +59,13 @@ void setPower(bool on) {
     SetOverlay_t set = g_setOverlay;
     if (!get || !set) { logf("perf: power mode switching not available on this Windows"); g_power = on; return; }
     if (on) {
-        if (get(&g_prevOverlay) != ERROR_SUCCESS) g_prevOverlay = GUID{};
-        if (FILE* f = _wfopen(g_restoreFile.c_str(), L"wb")) { fwrite(&g_prevOverlay, sizeof(GUID), 1, f); fclose(f); }
+        // a file left by a game that crashed still holds the user's own mode: keep that one
+        bool kept = false;
+        if (FILE* f = _wfopen(g_restoreFile.c_str(), L"rb")) { kept = fread(&g_prevOverlay, sizeof(GUID), 1, f) == 1; fclose(f); }
+        if (!kept) {
+            if (get(&g_prevOverlay) != ERROR_SUCCESS) g_prevOverlay = GUID{};
+            if (FILE* f = _wfopen(g_restoreFile.c_str(), L"wb")) { fwrite(&g_prevOverlay, sizeof(GUID), 1, f); fclose(f); }
+        }
         DWORD r = set(OVERLAY_BEST);
         logf("perf: best performance power mode %s", r == ERROR_SUCCESS ? "on" : "failed");
     } else {

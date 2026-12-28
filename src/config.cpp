@@ -50,6 +50,19 @@ static void readFile() {
             else if (k == "vsync_off")           g_cfg.vsyncOff = v == "1";
             else if (k == "low_latency")         g_cfg.lowLatency = v == "1";
             else if (k == "fps_counter")         g_cfg.fpsCounter = v == "1";
+            else if (k == "fps_cap")             g_cfg.fpsCap = v == "auto" ? -1 : v == "screen" ? -2 : std::stoi(v);
+            else if (k == "bg_limit")            g_cfg.bgLimit = v == "1";
+            else if (k == "steady_wifi")         g_cfg.steadyWifi = v == "1";
+            else if (k == "net_counter")         g_cfg.netCounter = v == "1";
+            else if (k == "light_effects")       g_cfg.lightEffects = v == "1";
+            else if (k == "play_resolution") {
+                size_t x = v.find('x');
+                bool set = x != std::string::npos;
+                g_cfg.playResW = set ? std::stoi(v.substr(0, x)) : 0;
+                g_cfg.playResH = set ? std::stoi(v.substr(x + 1)) : 0;
+            }
+            else if (k == "frame_timer")         g_cfg.frameTimer = v == "1";
+            else if (k == "pc_watch")            g_cfg.pcWatch = v == "1";
             else if (k == "perf_boost")          g_cfg.perfBoost = v == "1";
             else if (k == "perf_power")          g_cfg.perfPower = v == "1";
             else if (k == "cull_entities")       g_cfg.cullEntities = v == "1";

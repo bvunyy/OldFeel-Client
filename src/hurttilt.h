@@ -27,4 +27,6 @@ enum class Action { Pass, Level, Apply };
 // Level: keep the camera untilted (hide the game's tilt). Pass: leave the game's result.
 Action current(float& rollRad, float& dRad);
 
+extern double (*g_clock)();   // tests only (test/hurttilt_test.cpp): milliseconds
+
 } // namespace hurttilt

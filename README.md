@@ -6,6 +6,7 @@ Visual-only mod for Minecraft Bedrock on Windows (GDK) that brings back the 1.16
 |---|---|---|
 | `OldFeel_1.16_hand_bob.mcpack` | 1.16.20 walking hand bob, also with View Bobbing **on** | resource pack |
 | `OldFeel_1.16_swing.mcpack` | 1.16 arm swing when holding an item, no idle breathing bob | resource pack |
+| `OldFeel_All_in_one.mcpack`, `OldFeel_All_in_one_JavaAnims.mcpack` | all the 1.16 / 1.18 packs in one; the second goes with the Java 1.7 Animations pack | resource pack |
 | `OldFeel_1.18_look.mcpack` | 1.18.2 textures where Mojang redrew them since, 1.18 crit/totem/item-break particles, 1.18 fog | resource pack |
 | `OldFeel.dll` | old-style hurt camera: tilt size, length and direction you choose | injected DLL |
 
@@ -35,7 +36,7 @@ Python 3, the Windows SDK (`dxc.exe`, `dxil.dll`) and the game installed.
 
 ## The client (recommended)
 Since v1.1 the window is custom-drawn (`client/ui.cpp`, Direct2D + DirectWrite, dark theme, per-monitor
-DPI): tabs Visuals / Sky and shaders / Hurt camera / Game, with Play, Inject and the status line fixed
+DPI): tabs Visuals / Sky and shaders / Hurt cam / Game / PC / Wi-Fi / Themes, with Play, Inject and the status line fixed
 at the bottom. `client/main.cpp` keeps all the logic; it reads and sets the controls through `ui::`.
 Checked 2026-12-18: every tab drawn, dropdowns open, and clicks saved to config.ini as expected.
 
@@ -49,7 +50,7 @@ Keep the whole `build\Release` folder together (client, `OldFeel.dll`, `config.i
   `global_resource_packs.json` (last-used profile by default). Every other pack entry is kept as it
   was (subpack choices included); manually imported OldFeel packs are switched off there (not
   deleted); a backup is written as `global_resource_packs.json.oldfeel_backup`.
-- **Hurt camera**: every setting as checkbox / slider / dropdown, written to `config.ini` at once,
+- **Hurt cam**: every setting as checkbox / slider / dropdown, written to `config.ini` at once,
   so the injected DLL applies it live.
 - **Play**: starts Minecraft (`minecraft:` link), waits for it and injects the DLL.
   **Inject into running game**: for a game you started yourself.
@@ -119,6 +120,11 @@ spot the death tilt (left alone); OldFeel then draws the classic curve
 `14 deg * strength * sin(f^4 * pi)` itself (`src/hurttilt.cpp`). For the attacker's side it reads
 the knockback from the camera position (camera object `+0x40`). Full story and all numbers:
 `docs/ANALYSIS.md`.
+
+A hit is a climb of the game's tilt, and the eye is the camera with another one behind and in front of
+it, so leftover cameras can't bend the direction. `hurttilt_test` plays simulated matches through this
+code. `OldFeel.log` notes `hurtcam: N camera(s) active` when that number changes; 3 is normal. If hits
+lean the wrong way, send that log.
 
 ### After a game update
 If `OldFeel.log` says `signature not found`, the hurtcam functions moved:
@@ -276,7 +282,7 @@ game asks for it itself), SetMaximumFrameLatency(1), and OldFeel waits on the ob
 Present; D3D11 games injected later get IDXGIDevice1::SetMaximumFrameLatency instead. Checked with the
 test app on D3D11 and D3D12, VSync on and off, including a ResizeBuffers mid-run.
 
-## Performance switches (Game tab, v1.2; src/perf.cpp, client/winperf.cpp)
+## Performance switches (PC tab, v1.2; src/perf.cpp, client/winperf.cpp)
 None of these touch the game's own settings.
 - **Priority boost** (`perf_boost`, live): high CPU priority, power throttling off (EcoQoS off, so
   Windows keeps the game on the fast cores), high GPU scheduling priority, 1 ms timer resolution.
@@ -289,6 +295,85 @@ None of these touch the game's own settings.
 
 Checked 2026-12-18 with the test app: priority High, power overlay switched and restored by the
 client. Game Bar switch not tried on a real profile.
+
+## FPS cap, resolution, watcher, PC check (Game and PC tabs)
+
+In the game (DLL, works with the client closed):
+
+- **FPS cap** (`fps_cap`, live, src/framelimit.cpp): `auto` = refresh rate - 3, `screen` = refresh rate, or
+  a number. Waits after each Present on a high-resolution timer, then spins the last 0.5 ms.
+- **30 FPS when tabbed out** (`bg_limit`, live): from one second after another window comes to the front,
+  but never while the game is still starting (it must have been in front for two seconds first).
+- **Resolution** (`play_resolution`, live, src/display.cpp): switches the game's screen while the game runs,
+  with Windows' temporary mode (never saved to the display settings). Undone when the game window closes; the
+  client also checks, using `resolution_restore.txt`, in case the game crashed.
+- **Watch for lag causes** (`pc_watch`, live, src/pcwatch.cpp): every 5 s, network cards over 1.5 MB/s that
+  isn't the game's own traffic (15 s in a row), and CPU speed at least 18% below minutes 1-4 of the session
+  under a similar load. A drop like that is usually heat or a laptop's power limit, but temperature itself
+  isn't read. Shows one line in the game's corner and writes `pc_watch.txt` for the client.
+
+In the client (`client/pccheck.cpp`, only looks, changes nothing), **Check now**:
+
+- active packs with 128x+ block textures or 2048 px+ sky images (encrypted Marketplace packs can't be read)
+- overlay and recording programs whose DLLs are inside the running game
+- mouse polling rate, measured while the mouse moves over the client: warns from 2000 Hz up, or at 250 Hz and below
+- what the watcher noted last session
+
+`test/pcperf_test.cpp` checks the rules with made-up readings and packs. Checked 2026-12-27 with the test
+app: caps on D3D11 and D3D12, the tabbed-out limit, the warning line. The resolution switch ran only as a dry run
+(`OLDFEEL_DISPLAY_DRYRUN=1`). None of it has been tried in Minecraft yet.
+
+## All 1.16 / 1.18 visuals in one pack
+- With hand bob, item swing, first person, look and sky all ticked, Apply visuals switches on one combined pack instead of
+  five: `all_visuals`, or `all_visuals_javaanims` when the hand bob is set to Java 1.7 Animations. The stronger hurt colour
+  stays its own pack. Untick any of the five and the single packs are used again.
+- The Java version only has the matching hand bob; the Java 1.7 Animations pack itself (by ambient) isn't included.
+- `tools/make_client_packs.py` makes both. In `client_packs/` they hold only the merged animations; the client adds the look
+  and sky files on install (`oldfeel_parts.txt`). `OldFeel_All_in_one.mcpack` and `..._JavaAnims.mcpack` are complete.
+- `breathing_bob` is in both swing and first person; swing's wins, as it did with separate packs.
+- The 1.18 look sits above the player's own packs, so its textures (potions, doors, beds, signs...) replace theirs. Since
+  v1.3.0 it has no diamond, gold or diamond horse armour any more, so armour always comes from the player's pack.
+
+## Low-end mode (PC tab; client/lowend.cpp) and Fewer effects (`light_effects`, Game tab, live; src/effects.cpp)
+- **Low-end mode** reads the graphics cards, memory, processor, screen and charger, then sets `light_effects`, `perf_boost`,
+  `perf_power`, `bg_limit` and `vsync_off`, and turns Game Bar capture off. With built-in graphics or under 3 GB of graphics
+  memory it also picks a play resolution of 720 to 900 lines, only if the screen keeps its refresh rate there. With both a
+  built-in and a separate graphics card it sets Windows' own Settings > Display > Graphics choice for Minecraft to the
+  fast one (HKCU UserGpuPreferences, `GpuPreference=2`, other values in it kept). Minecraft's own settings are not touched.
+- Switching it off puts back what it changed (`client_lowend_before` / `client_lowend_set`), except what was changed by hand since.
+- **Fewer effects** leaves out particle batches past 16 per frame (a batch is one emitter, or all particles of one kind) and
+  all rain and snow layers. The count restarts at the game's `BgfxFrameBuilder::endFrame`. It shares its hooks with the
+  frame timer (src/zonehooks.cpp), which then counts only what is still drawn. Clouds and animated textures are untouched.
+- Played for about 27 minutes on 2026-12-28 (a fast PC): 2 to 3 particle batches per frame on average, far below the 16.
+  Not tried on a low-end PC yet.
+
+## Wi-Fi tab (shared/steadywifi.cpp, shared/netcheck.cpp, src/netwatch.cpp, client/netreport.cpp)
+- **Steady Wi-Fi** (`steady_wifi`, live): while the game runs on Wi-Fi, Windows' background search for networks is off, the
+  driver is in its low-delay (media streaming) mode, and the power plan's Wi-Fi power saving is off. Windows only accepts the
+  first two while connected, so they're set again after a reconnect. The old values are in `wifi_restore.txt`; the client puts
+  them back once the game is gone. Side effect: a laptop carried around may stay on a far router longer.
+- **Ping and packet loss** (`net_counter`, live): one ping a second to the router and to 1.1.1.1 (Cloudflare), only while it is
+  on and the game is in front; loss is over the last 30. It is not the ping to the game's server. When it goes bad, a
+  notice says whether it starts at home or past the router; "home" needs both to be bad, since routers often answer late.
+- **Check my connection**: the same pings for 10 seconds, plus cable / Wi-Fi / VPN, signal and 2.4 GHz.
+- None of it uses the Wi-Fi calls that need Windows' location permission.
+- Steady Wi-Fi has not run on a connected Wi-Fi card yet (the development PC uses a cable).
+
+## Frame timer (`frame_timer`, PC tab, live; src/frametimer.cpp)
+
+Records where each frame's time goes while you play, to see what is worth optimising. Times 17 of the game's
+functions and counts 5 kinds of draws (list: `src/frametimer_zones.h`), found by their profiler zone names in one
+pass (`findZoneFunctions`, about a second). A function that isn't found, or was inlined into another, is left out
+and named in the report. Also reads the graphics card load (Windows' GPU Engine counter). Only seconds in a world
+with the game in front count.
+
+Writes next to the DLL every 10 s: `frame_timer.txt` (what holds the FPS back, time per frame by part for all /
+slowest / fastest seconds, stutters with their cause) and `frame_timer.csv` (one line per second). The recording
+before is kept as `frame_timer_previous.*`. Nothing is sent anywhere. The hooks stay in place until the game closes
+but do nothing while it's off.
+
+`test/frametimer_test.cpp` checks the bookkeeping, the pass-through hooks and the summary; given the game's exe it also
+checks that every function is found (1.26.71: all 22). Not yet run inside Minecraft.
 
 ## Behind-walls entity culling (work in progress, src/hooks/cull.cpp)
 Hooks `DataDrivenRenderer::render(BaseActorRenderContext&, ActorRenderData&)` (the draw for nearly
@@ -305,7 +390,7 @@ At start the DLL makes a throwaway D3D11 flip swap chain to reach dxgi's Present
 them, plus the factory's CreateSwapChain* calls. Works on both APIs and with Inject as well as Play.
 
 - **FPS counter** (`fps_counter`, live): every Present is timestamped with the high-resolution
-  timer. A small click-through window over the game's top-left corner shows FPS (frames in the last
+  timer. A small click-through window over the game's bottom-left corner shows FPS (frames in the last
   second / their time, updated twice a second), the average frame time and the 1% low (99th
   percentile frame time over 5 s). It is shown only while the game is the front window and never
   touches the game's rendering. `OLDFEEL_FPS_TEST=<png>` (testing): shown without focus, each

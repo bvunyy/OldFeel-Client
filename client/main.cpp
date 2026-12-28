@@ -5,7 +5,9 @@
 #include <commctrl.h>
 #include <shellapi.h>
 #include <commdlg.h>
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -18,6 +20,9 @@
 #include "embedded_ids.h"
 #include "ui.h"
 #include "winperf.h"
+#include "pccheck.h"
+#include "lowend.h"
+#include "netreport.h"
 #include "../shared/inject.h"
 
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -29,6 +34,7 @@ static const wchar_t* GAME_EXE = L"Minecraft.Windows.exe";
 enum Id {
     ID_HANDBOB = 100, ID_HB_NORMAL, ID_HB_JAVA, ID_SWING, ID_LOOK, ID_HURTCOL, ID_FP118, ID_SKY118, ID_SKYFIX, ID_SKYSHIFT, ID_PROFILE, ID_APPLY,
     ID_HC_ON = 200, ID_SHADERS, ID_STRENGTH, ID_DURATION, ID_MODE, ID_DIP, ID_ANGLE, ID_FRONTDIP, ID_FLIP, ID_PATHS, ID_VSYNC, ID_FPS, ID_BOOST, ID_POWER, ID_CULL, ID_LATENCY, ID_THEME, ID_ART, ID_ART_PICK, ID_ART_CLEAR,
+    ID_FPSCAP, ID_BGLIMIT, ID_PLAYRES, ID_WATCH, ID_CHECK, ID_CHECK_NOW, ID_FRAMETIMER, ID_LOWEND, ID_EFFECTS, ID_WIFI, ID_NETLINE, ID_NET, ID_NET_NOW,
     ID_PLAY = 300, ID_INJECT, ID_STATUS, ID_NOUPDATE, ID_GAMEBAR,
     TIMER_STATUS = 1, TIMER_WAITGAME = 2,
 };
@@ -39,11 +45,13 @@ struct App {
     Ini* ini{};
     std::vector<ClientPack> packs;
     std::vector<Profile> profiles;
+    std::vector<ScreenSize> sizes;   // play resolutions offered, in dropdown order
+    PollingMeter mouse;
     int waitTicks = 0;
     bool loading = false;
 } g;
 
-static const wchar_t* VERSION = L"v1.4";
+static const wchar_t* VERSION = L"v1.5";
 
 // ---------------- helpers ----------------
 
@@ -64,6 +72,12 @@ static int comboSel(int id) { return ui::sel(id); }
 static void setStatus(const std::wstring& s) { ui::setStatus(s); }
 
 // ---------------- hurt camera <-> config.ini ----------------
+
+struct FpsCap { const char* value; const wchar_t* text; };   // fps_cap in config.ini
+static const FpsCap FPS_CAPS[] = {
+    { "0", L"No cap" }, { "auto", L"Just under my screen (G-Sync, FreeSync)" }, { "screen", L"Same as my screen" },
+    { "60", L"60 FPS" }, { "120", L"120 FPS" }, { "144", L"144 FPS" }, { "165", L"165 FPS" }, { "240", L"240 FPS" }, { "300", L"300 FPS" },
+};
 
 static const int PATHS_VALUE[] = { 3, 1, 2 };   // combo index -> hurtcam_paths
 
@@ -91,6 +105,16 @@ static void saveHurtcam() {
     g.ini->set("vsync_off", checked(ID_VSYNC) ? "1" : "0");
     g.ini->set("low_latency", checked(ID_LATENCY) ? "1" : "0");
     g.ini->set("fps_counter", checked(ID_FPS) ? "1" : "0");
+    g.ini->set("fps_cap", FPS_CAPS[comboSel(ID_FPSCAP)].value);
+    g.ini->set("bg_limit", checked(ID_BGLIMIT) ? "1" : "0");
+    g.ini->set("light_effects", checked(ID_EFFECTS) ? "1" : "0");
+    g.ini->set("steady_wifi", checked(ID_WIFI) ? "1" : "0");
+    g.ini->set("net_counter", checked(ID_NETLINE) ? "1" : "0");
+    int size = comboSel(ID_PLAYRES);
+    g.ini->set("play_resolution", size > 0 && size <= (int)g.sizes.size()
+        ? std::to_string(g.sizes[size - 1].w) + "x" + std::to_string(g.sizes[size - 1].h) : std::string("0"));
+    g.ini->set("pc_watch", checked(ID_WATCH) ? "1" : "0");
+    g.ini->set("frame_timer", checked(ID_FRAMETIMER) ? "1" : "0");
     g.ini->set("perf_boost", checked(ID_BOOST) ? "1" : "0");
     g.ini->set("perf_power", checked(ID_POWER) ? "1" : "0");
     g.ini->setNum("hurtcam_strength", slider(ID_STRENGTH) / 100.0);
@@ -146,6 +170,9 @@ static void applyVisuals() {
     want(checked(ID_LOOK), "look_118");
     want(checked(ID_SKY118), "sky_118");
     want(checked(ID_HANDBOB), checked(ID_HB_JAVA) ? "hand_bob_javaanims" : "hand_bob");
+    const size_t chosen = on.size();
+    on = combinePacks(g.packs, on);                // all five 1.16 / 1.18 visuals on: one pack instead of five
+    const bool combined = on.size() < chosen;
     std::wstring skyNote;
     bool skyShader = false;
     if (checked(ID_SKYFIX)) {
@@ -169,7 +196,7 @@ static void applyVisuals() {
     std::wstring err = applyPacks(g.packsDir, g.packs, on, g.profiles[p], &imported);
     saveVisualChoices();
     std::wstring imp = imported ? L" Imported " + std::to_wstring(imported) + L" missing pack(s)." : L"";
-    setStatus(err.empty() ? L"Visuals applied (" + std::to_wstring(on.size()) + L" pack(s) on)." + imp + skyNote : err);
+    setStatus(err.empty() ? L"Visuals applied (" + std::to_wstring(on.size()) + (combined ? L" pack(s) on; the 1.16 / 1.18 visuals are one pack)." : L" pack(s) on).") + imp + skyNote : err);
 }
 
 // Remembers where the game is installed whenever it is seen running (for the ESTN patching).
@@ -235,6 +262,8 @@ static void play() {
 static void updateStatusLine() {
     if (g.waitTicks) return;   // the wait timer is talking
     DWORD pid = findProcess(GAME_EXE);
+    restoreScreenIfGameGone(g.dir, pid != 0);
+    restoreWifiIfGameGone(g.dir, pid != 0);                            // steady_wifi: Windows' Wi-Fi settings again
     restorePowerModeIfGameGone(g.dir, pid != 0);                       // perf_power: the user's own mode again
     bool active = pid && isModuleLoaded(pid, L"OldFeel.dll");
     std::wstring s = pid ? (active ? L"Game running, OldFeel active." : L"Game running, OldFeel not injected yet.")
@@ -248,7 +277,7 @@ static void updateStatusLine() {
 
 static void build() {
     using ui::tab;
-    ui::tabs({ L"Visuals", L"Sky and shaders", L"Hurt camera", L"Game", L"Themes" });
+    ui::tabs({ L"Visuals", L"Sky and shaders", L"Hurt cam", L"Game", L"PC", L"Wi-Fi", L"Themes" });
 
     ui::toggle(ID_HANDBOB, tab(0), L"1.16 hand bob", L"The 1.16.20 walking bob, also with View Bobbing on");
     ui::segment(ID_HB_JAVA, tab(0), { L"Normal", L"For Java 1.7 Animations pack" });
@@ -284,14 +313,43 @@ static void build() {
     ui::toggle(ID_FPS, tab(3), L"FPS counter", L"FPS, frame time and 1% low in the game's corner");
     ui::toggle(ID_VSYNC, tab(3), L"VSync off", L"Uncaps FPS; start the game with Play");
     ui::toggle(ID_LATENCY, tab(3), L"Low latency mode", L"One frame queued: clicks show sooner; start with Play");
-    ui::toggle(ID_BOOST, tab(3), L"Priority boost", L"CPU and GPU priority, fast cores, 1 ms timer");
-    ui::toggle(ID_POWER, tab(3), L"Best performance power mode", L"Only while Minecraft runs; put back after");
+    std::vector<std::wstring> caps;
+    for (const auto& c : FPS_CAPS) caps.push_back(c.text);
+    ui::dropdown(ID_FPSCAP, tab(3), L"FPS cap", caps, 0);
+    ui::toggle(ID_BGLIMIT, tab(3), L"30 FPS when tabbed out", L"Frees the PC while another window is in front");
+
+    ui::toggle(ID_LOWEND, tab(4), L"Low-end mode", L"Checks this PC and turns on what helps it");
+    ui::toggle(ID_BOOST, tab(4), L"Priority boost", L"CPU and GPU priority, fast cores, 1 ms timer");
+    ui::toggle(ID_POWER, tab(4), L"Best performance power mode", L"Only while Minecraft runs; put back after");
+    g.sizes = smallerScreenSizes();
+    std::string res = g.ini->get("play_resolution", "0");
+    int rw = 0, rh = 0;
+    if (sscanf_s(res.c_str(), "%dx%d", &rw, &rh) == 2 &&      // keep a choice made on another screen
+        std::none_of(g.sizes.begin(), g.sizes.end(), [&](const ScreenSize& s) { return s.w == rw && s.h == rh; })) g.sizes.push_back({ rw, rh });
+    std::vector<std::wstring> sizes{ L"Leave my screen alone" };
+    int cur = 0;
+    for (const auto& s : g.sizes) {
+        if (s.w == rw && s.h == rh) cur = (int)sizes.size();
+        sizes.push_back(std::to_wstring(s.w) + L" x " + std::to_wstring(s.h) + (s.hz ? L" at " + std::to_wstring(s.hz) + L" Hz" : std::wstring()));
+    }
+    ui::dropdown(ID_PLAYRES, tab(4), L"Resolution", sizes, cur);
+    ui::toggle(ID_WATCH, tab(4), L"Watch for lag causes", L"Warns in game about downloads and overheating");
+    ui::toggle(ID_FRAMETIMER, tab(4), L"Frame timer", L"Records what takes the time in each frame");
+    ui::buttonRow(ID_CHECK, tab(4), L"Check my PC", ID_CHECK_NOW, L"Check now", 0, L"");
+    ui::setValueText(ID_CHECK, L"Texture packs, overlays, mouse and the watcher");
+
+    ui::toggle(ID_EFFECTS, tab(3), L"Fewer effects", L"Fewer particles, no rain or snow; for busy fights");
     ui::toggle(ID_GAMEBAR, tab(3), L"Turn off Game Bar capture", L"Background recording costs FPS; untick to undo");
     ui::toggle(ID_NOUPDATE, tab(3), L"Stop Microsoft Store auto-updates", L"Keeps Minecraft on this version; asks for admin");
 
-    ui::caption(tab(4), L"Pick a look; it changes straight away and is remembered.");
-    ui::themePicker(ID_THEME, tab(4));
-    ui::buttonRow(ID_ART, tab(4), L"Background art", ID_ART_PICK, L"Choose image...", ID_ART_CLEAR, L"Remove");
+    ui::toggle(ID_WIFI, tab(5), L"Steady Wi-Fi", L"No network searching or power saving while you play");
+    ui::toggle(ID_NETLINE, tab(5), L"Ping and packet loss", L"Your router and the internet, in the game's corner");
+    ui::buttonRow(ID_NET, tab(5), L"Check my connection", ID_NET_NOW, L"Check now", 0, L"");
+    ui::setValueText(ID_NET, L"Is it the Wi-Fi or the provider? 10 seconds");
+
+    ui::caption(tab(6), L"Pick a look; it changes straight away and is remembered.");
+    ui::themePicker(ID_THEME, tab(6));
+    ui::buttonRow(ID_ART, tab(6), L"Background art", ID_ART_PICK, L"Choose image...", ID_ART_CLEAR, L"Remove");
 
     ui::footer(ID_PLAY, L"Play", ID_INJECT, L"Inject");
 }
@@ -299,11 +357,20 @@ static void build() {
 static void loadState() {
     g.loading = true;
     Ini& i = *g.ini;
+    check(ID_LOWEND, i.get("client_lowend", "0") == "1");
+    check(ID_EFFECTS, i.get("light_effects", "0") == "1");
+    check(ID_WIFI, i.get("steady_wifi", "0") == "1");
+    check(ID_NETLINE, i.get("net_counter", "0") == "1");
     check(ID_HC_ON, i.get("hurtcam", "1") == "1");
     check(ID_SHADERS, i.get("shaders", "0") == "1");
     check(ID_VSYNC, i.get("vsync_off", "0") == "1");
     check(ID_LATENCY, i.get("low_latency", "0") == "1");
     check(ID_FPS, i.get("fps_counter", "0") == "1");
+    std::string cap = i.get("fps_cap", "0");
+    for (size_t k = 0; k < std::size(FPS_CAPS); k++) if (cap == FPS_CAPS[k].value) ui::setSel(ID_FPSCAP, (int)k);
+    check(ID_BGLIMIT, i.get("bg_limit", "0") == "1");
+    check(ID_WATCH, i.get("pc_watch", "0") == "1");
+    check(ID_FRAMETIMER, i.get("frame_timer", "0") == "1");
     check(ID_BOOST, i.get("perf_boost", "0") == "1");
     check(ID_POWER, i.get("perf_power", "0") == "1");
     check(ID_GAMEBAR, gameBarCaptureOff());       // the real Windows state
@@ -383,9 +450,120 @@ static void pickArt() {
     setStatus(L"Background art set for the " + ui::themeName(ui::sel(ID_THEME)) + L" theme.");
 }
 
+// The switches and the resolution list again, after Low-end mode changed config.ini underneath them.
+static void showPerformanceSettings() {
+    const Ini& i = *g.ini;
+    const bool was = g.loading;
+    g.loading = true;
+    check(ID_EFFECTS, i.get("light_effects", "0") == "1");
+    check(ID_BOOST, i.get("perf_boost", "0") == "1");
+    check(ID_POWER, i.get("perf_power", "0") == "1");
+    check(ID_BGLIMIT, i.get("bg_limit", "0") == "1");
+    check(ID_VSYNC, i.get("vsync_off", "0") == "1");
+    check(ID_GAMEBAR, gameBarCaptureOff());
+    std::string res = i.get("play_resolution", "0");
+    int sel = 0;
+    for (size_t k = 0; k < g.sizes.size(); k++)
+        if (res == std::to_string(g.sizes[k].w) + "x" + std::to_string(g.sizes[k].h)) sel = (int)k + 1;
+    ui::setSel(ID_PLAYRES, sel);
+    g.loading = was;
+}
+
+static void showFindings(const std::wstring& title, const std::vector<Finding>& all) {
+    std::vector<ui::ReportLine> lines;
+    for (const auto& f : all)
+        lines.push_back({ f.level == Finding::Warn ? ui::Dot::Amber : f.level == Finding::Good ? ui::Dot::Green : ui::Dot::Grey, f.text });
+    ui::showReport(title, lines);
+}
+
+// Pings for 10 seconds on a thread; WM_NETDONE brings the findings back to the window.
+constexpr UINT WM_NETDONE = WM_APP + 40;
+static bool g_netRunning = false;
+static void checkNet() {
+    if (g_netRunning) return;
+    struct Job { HWND wnd; bool steady; };
+    auto* job = new Job{ g.wnd, checked(ID_WIFI) };
+    HANDLE t = CreateThread(nullptr, 0, [](LPVOID p) -> DWORD {
+        Job j = *static_cast<Job*>(p); delete static_cast<Job*>(p);
+        auto* found = new std::vector<Finding>(checkConnection(j.steady));
+        if (!PostMessageW(j.wnd, WM_NETDONE, 0, (LPARAM)found)) delete found;
+        return 0;
+    }, job, 0, nullptr);
+    if (!t) { delete job; return; }
+    CloseHandle(t);
+    g_netRunning = true;
+    setStatus(L"Checking your connection for 10 seconds...");
+}
+static void showNet(std::vector<Finding>* found) {
+    g_netRunning = false;
+    int warn = 0;
+    for (const auto& f : *found) warn += f.level == Finding::Warn;
+    showFindings(!warn ? L"Your connection looks fine" : L"Your connection", *found);
+    delete found;
+    setStatus(L"Connection checked. Try it again while it lags: that says the most.");
+}
+
+static void lowEndMode(bool on) {
+    g.ini->load();
+    if (on) {
+        LowEndPlan plan = planLowEnd(readPc(), g.sizes);
+        std::map<std::string, std::string> before;
+        for (const auto& [k, v] : plan.ini) { before[k] = g.ini->get(k, "0"); g.ini->set(k, v); }
+        if (!gameBarCaptureOff()) {
+            before["gamebar"] = "0"; plan.ini["gamebar"] = "1";
+            g.ini->set("client_prev_gamebar", turnGameBarCaptureOff());
+            plan.notes.push_back({ Finding::Good, L"Turned off Game Bar's background recording. Its clips and screenshots stop working until you switch it back." });
+        }
+        if (plan.fastGpu) { before["gpu"] = setGameGpuPreference("2"); plan.ini["gpu"] = "2"; }
+        g.ini->set("client_lowend", "1");
+        g.ini->set("client_lowend_before", packSettings(before));
+        g.ini->set("client_lowend_set", packSettings(plan.ini));
+        g.ini->save();
+        if (!windowsGameModeOn()) plan.notes.push_back({ Finding::Warn, L"Windows Game Mode is off: turn it on in Settings > Gaming > Game Mode." });
+        if (checked(ID_SHADERS)) plan.notes.push_back({ Finding::Warn, L"ESTN shaders are on and cost FPS: turn them off under Sky and shaders." });
+        int p = comboSel(ID_PROFILE);
+        if (p >= 0 && p < (int)g.profiles.size())
+            for (const auto& f : checkPacks(g.profiles[p])) if (f.level == Finding::Warn) plan.notes.push_back(f);
+        showPerformanceSettings();
+        showFindings(L"Low-end mode is on", plan.notes);
+        setStatus(L"Low-end mode on. Start the game with Play. Switching it off puts your settings back.");
+    } else {
+        auto before = unpackSettings(g.ini->get("client_lowend_before", "")), set = unpackSettings(g.ini->get("client_lowend_set", ""));
+        std::map<std::string, std::string> now;
+        for (const auto& [k, v] : set) if (k != "gpu" && k != "gamebar") now[k] = g.ini->get(k, "0");
+        for (const auto& [k, v] : settingsToRestore(before, set, now)) g.ini->set(k, v);
+        if (set.count("gamebar") && gameBarCaptureOff()) restoreGameBarCapture(g.ini->get("client_prev_gamebar", ""));
+        if (set.count("gpu")) {
+            std::string current = setGameGpuPreference(before["gpu"]);
+            if (current != "2") setGameGpuPreference(current);      // changed in Windows since: that choice stays
+        }
+        g.ini->set("client_lowend", "0");
+        g.ini->save();
+        showPerformanceSettings();
+        setStatus(L"Low-end mode off: your settings are back to how they were. Anything you changed yourself since then stays.");
+    }
+}
+
+// Looks, changes nothing: heavy packs, overlays in the running game, mouse rate, the watcher's notes.
+static void checkPc() {
+    std::vector<Finding> all;
+    auto add = [&](const std::vector<Finding>& f) { all.insert(all.end(), f.begin(), f.end()); };
+    int p = comboSel(ID_PROFILE);
+    if (p >= 0 && p < (int)g.profiles.size()) add(checkPacks(g.profiles[p]));
+    add(checkOverlays(findProcess(GAME_EXE), g.dir));
+    add({ checkMouse(g.mouse.rate()) });
+    add(checkWatcher(g.dir, checked(ID_WATCH)));
+    std::stable_sort(all.begin(), all.end(), [](const Finding& a, const Finding& b) { return (a.level == Finding::Warn) > (b.level == Finding::Warn); });
+    int warn = 0;
+    for (const auto& f : all) warn += f.level == Finding::Warn;
+    showFindings(!warn ? L"Nothing to fix" : warn == 1 ? L"1 thing worth fixing" : std::to_wstring(warn) + L" things worth fixing", all);
+}
+
 static void onEvent(int id, ui::Ev ev) {
     if (ev == ui::Ev::Clicked) {
         if (id == ID_APPLY) applyVisuals();
+        else if (id == ID_CHECK_NOW) checkPc();
+        else if (id == ID_NET_NOW) checkNet();
         else if (id == ID_ART_PICK) pickArt();
         else if (id == ID_ART_CLEAR) {
             g.ini->load(); g.ini->set(artKey(), ""); g.ini->save();
@@ -427,6 +605,42 @@ static void onEvent(int id, ui::Ev ev) {
         setStatus(L"Theme: " + ui::themeName(ui::sel(ID_THEME)) + L".");
         return;
     }
+    case ID_LOWEND:
+        lowEndMode(checked(ID_LOWEND));
+        return;
+    case ID_WIFI:
+        saveHurtcam();
+        setStatus(checked(ID_WIFI) ? L"Steady Wi-Fi on while Minecraft runs. If you walk around with a laptop, it may hold on to a far router longer."
+                                   : L"Steady Wi-Fi off: Windows' Wi-Fi settings go back.");
+        return;
+    case ID_NETLINE:
+        saveHurtcam();
+        setStatus(checked(ID_NETLINE) ? L"Ping shows in the game's corner. It's the ping to your router and the internet, not to the game's server." : L"Ping display off.");
+        return;
+    case ID_EFFECTS:
+        saveHurtcam();
+        setStatus(checked(ID_EFFECTS) ? L"Fewer effects: fewer particles, no rain or snow (applies live)." : L"All effects are back (applies live).");
+        return;
+    case ID_FPSCAP:
+        saveHurtcam();
+        setStatus(comboSel(ID_FPSCAP) == 0 ? L"No FPS cap."
+            : comboSel(ID_FPSCAP) == 1 ? L"FPS held just under your screen's refresh rate (applies live). Best with G-Sync or FreeSync on."
+            : L"FPS cap set (applies live).");
+        return;
+    case ID_PLAYRES:
+        saveHurtcam();
+        setStatus(comboSel(ID_PLAYRES) ? L"Your screen switches when the game is in front, and goes back when it closes. The picture gets softer."
+                                       : L"Your screen's resolution is left alone.");
+        return;
+    case ID_WATCH:
+        saveHurtcam();
+        setStatus(checked(ID_WATCH) ? L"Watching while you play. Warnings show in the game's bottom-left corner." : L"Watcher off.");
+        return;
+    case ID_FRAMETIMER:
+        saveHurtcam();
+        setStatus(checked(ID_FRAMETIMER) ? L"Frame timer on: play a normal match. The result is frame_timer.txt, next to the client."
+                                         : L"Frame timer off. The last result stays in frame_timer.txt, next to the client.");
+        return;
     case ID_LATENCY:
         saveHurtcam();
         setStatus(checked(ID_LATENCY) ? L"Low latency on: start the game with Play (a running game only gets it partly)."
@@ -461,6 +675,13 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     LRESULT r = 0;
     if (ui::handle(h, msg, wp, lp, r)) return r;
     switch (msg) {
+    case WM_INPUT: {                            // only the client's own window: measures the polling rate
+        static const double freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (double)f.QuadPart; }();
+        LARGE_INTEGER now; QueryPerformanceCounter(&now);
+        g.mouse.event(now.QuadPart / freq);
+        break;                                  // DefWindowProc cleans up after it
+    }
+    case WM_NETDONE: showNet(reinterpret_cast<std::vector<Finding>*>(lp)); return 0;
     case WM_TIMER:
         if (wp == TIMER_STATUS) updateStatusLine();
         else if (wp == TIMER_WAITGAME) {
@@ -539,6 +760,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         return 1;
     }
     loadArtForTheme();
+    RAWINPUTDEVICE mouse{ 1, 2, 0, g.wnd };
+    RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
     if (!setupNote.empty()) setStatus(setupNote);
     if (g.packs.empty()) setStatus(L"No packs found next to the client (packs\\ folder missing).");
     if (g.profiles.empty()) setStatus(L"No Minecraft profile found under %APPDATA%\\Minecraft Bedrock\\Users.");

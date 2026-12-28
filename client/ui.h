@@ -47,4 +47,8 @@ void setLabel(int id, const std::wstring& s);
 void setStatus(const std::wstring& s, Dot d = Dot::None);
 const std::wstring& status();
 
+// Results over the card until the next click: Green = fine, Amber = worth fixing, Grey = just information.
+struct ReportLine { Dot dot; std::wstring text; };
+void showReport(const std::wstring& title, const std::vector<ReportLine>& lines);
+
 } // namespace ui

@@ -1,0 +1,38 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.player.first_person.base_pose": {
+      "loop": true,
+      "bones": {
+        "body": {
+          "rotation": [
+            "q.target_x_rotation",
+            "q.target_y_rotation",
+            0.0
+          ]
+        },
+        "head": {
+          "rotation": [
+            "q.target_x_rotation",
+            "q.target_y_rotation + 180",
+            0.0
+          ]
+        },
+        "leftarm": {
+          "position": [
+            "v.oldfeel_hand_bob = (v.oldfeel_hand_bob ?? 0.0) + (((q.is_on_ground && q.is_alive) ? math.clamp(math.sqrt(math.pow(q.position_delta(0), 2.0) + math.pow(q.position_delta(2), 2.0)), 0.0, 0.1) : 0.0) - (v.oldfeel_hand_bob ?? 0.0)) * 0.02; return math.sin(-q.walk_distance * 180.0) * (v.oldfeel_hand_bob ?? 0.0) * 9.75;",
+            "-math.abs(math.cos(-q.walk_distance * 180.0)) * (v.oldfeel_hand_bob ?? 0.0) * 15.0",
+            0.0
+          ]
+        },
+        "rightarm": {
+          "position": [
+            "math.sin(-q.walk_distance * 180.0) * (v.oldfeel_hand_bob ?? 0.0) * 9.75",
+            "-math.abs(math.cos(-q.walk_distance * 180.0)) * (v.oldfeel_hand_bob ?? 0.0) * 15.0",
+            0.0
+          ]
+        }
+      }
+    }
+  }
+}

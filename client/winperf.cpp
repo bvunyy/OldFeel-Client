@@ -1,5 +1,7 @@
 #include "winperf.h"
 #include <windows.h>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -77,4 +79,41 @@ bool restorePowerModeIfGameGone(const std::filesystem::path& dir, bool gameRunni
     std::error_code ec;
     std::filesystem::remove(f, ec);
     return ok;
+}
+
+std::vector<ScreenSize> smallerScreenSizes() {
+    std::vector<ScreenSize> out;
+    DEVMODEW cur{}; cur.dmSize = sizeof(cur);
+    if (!EnumDisplaySettingsW(nullptr, ENUM_REGISTRY_SETTINGS, &cur) || !cur.dmPelsHeight) return out;
+    double shape = double(cur.dmPelsWidth) / cur.dmPelsHeight;
+    DEVMODEW m{}; m.dmSize = sizeof(m);
+    for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &m); i++) {
+        int w = (int)m.dmPelsWidth, h = (int)m.dmPelsHeight;
+        if (h < 600 || h >= (int)cur.dmPelsHeight || m.dmBitsPerPel != cur.dmBitsPerPel) continue;
+        if (std::fabs(double(w) / h / shape - 1) > 0.01) continue;
+        int hz = (int)m.dmDisplayFrequency;
+        auto it = std::find_if(out.begin(), out.end(), [&](const ScreenSize& s) { return s.w == w && s.h == h; });
+        if (it == out.end()) out.push_back({ w, h, hz });
+        else it->hz = std::max(it->hz, hz);
+    }
+    std::sort(out.begin(), out.end(), [](const ScreenSize& a, const ScreenSize& b) { return a.w > b.w; });
+    if (out.size() > 8) out.resize(8);
+    return out;
+}
+
+bool restoreScreenIfGameGone(const std::filesystem::path& dir, bool gameRunning) {
+    if (gameRunning) return false;
+    std::filesystem::path f = dir / L"resolution_restore.txt";
+    std::ifstream in(f, std::ios::binary);
+    if (!in) return false;
+    wchar_t device[33] = L"";
+    in.read(reinterpret_cast<char*>(device), sizeof(wchar_t) * 32);
+    in.close();
+    DEVMODEW cur{}, saved{}; cur.dmSize = saved.dmSize = sizeof(DEVMODEW);
+    if (device[0] && EnumDisplaySettingsW(device, ENUM_CURRENT_SETTINGS, &cur) && EnumDisplaySettingsW(device, ENUM_REGISTRY_SETTINGS, &saved) &&
+        (cur.dmPelsWidth != saved.dmPelsWidth || cur.dmPelsHeight != saved.dmPelsHeight))
+        ChangeDisplaySettingsExW(device, nullptr, nullptr, 0, nullptr);
+    std::error_code ec;
+    std::filesystem::remove(f, ec);
+    return true;
 }

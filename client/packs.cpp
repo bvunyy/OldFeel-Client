@@ -72,7 +72,10 @@ std::vector<ClientPack> loadClientPacks(const fs::path& packsDir) {
         if (!fs::exists(m, ec)) continue;
         std::string s = readFile(m);
         size_t header = s.find("\"header\"");
-        out.push_back({ d.path().filename().string(), lower(jsonString(s, "uuid", header)), jsonArray(s, "version", header) });
+        ClientPack p{ d.path().filename().string(), lower(jsonString(s, "uuid", header)), jsonArray(s, "version", header) };
+        std::istringstream parts(readFile(d.path() / L"oldfeel_parts.txt"));
+        for (std::string kind, name; parts >> kind >> name;) (kind == "copy" ? p.copies : p.merged).push_back(name);
+        out.push_back(p);
     }
     return out;
 }
@@ -119,8 +122,31 @@ static std::vector<Entry> readGlobalList(const fs::path& file) {
 std::vector<std::string> activeClientPacks(const std::vector<ClientPack>& all, const Profile& profile) {
     std::vector<std::string> on;
     for (const auto& e : readGlobalList(profile.pe / L"global_resource_packs.json"))
-        for (const auto& p : all) if (p.uuid == e.id) on.push_back(p.folder);
+        for (const auto& p : all) if (p.uuid == e.id) {
+            on.push_back(p.folder);
+            on.insert(on.end(), p.merged.begin(), p.merged.end());
+            on.insert(on.end(), p.copies.begin(), p.copies.end());
+        }
     return on;
+}
+
+std::vector<ClientPack> combinePacks(const std::vector<ClientPack>& all, const std::vector<ClientPack>& enabled) {
+    for (const auto& c : all) {
+        if (!c.combined()) continue;
+        std::set<std::string> parts(c.copies.begin(), c.copies.end());
+        parts.insert(c.merged.begin(), c.merged.end());
+        size_t have = 0;
+        for (const auto& p : enabled) have += parts.count(p.folder);
+        if (have != parts.size()) continue;
+        std::vector<ClientPack> out;
+        bool placed = false;
+        for (const auto& p : enabled) {
+            if (!parts.count(p.folder)) out.push_back(p);
+            else if (!placed) { out.push_back(c); placed = true; }
+        }
+        return out;
+    }
+    return enabled;
 }
 
 static void findManifests(const fs::path& dir, int depth, std::vector<fs::path>& out);
@@ -153,13 +179,23 @@ std::wstring applyPacks(const fs::path& packsDir, const std::vector<ClientPack>&
     fs::path rp = mojang / L"resource_packs";
     fs::create_directories(rp, ec);
     auto have = installedPacks(rp);
+    const bool combined = std::any_of(enabled.begin(), enabled.end(), [](const ClientPack& p) { return p.combined(); });
     for (const auto& p : all) {
+        if ((combined || p.combined()) && std::none_of(enabled.begin(), enabled.end(), [&](const ClientPack& e) { return e.uuid == p.uuid; }))
+            continue;                                                                // no need for the single packs next to the combined one
         auto it = have.find(p.uuid);
         if (it != have.end() && it->second.version == p.version) continue;          // already imported
         fs::path dst = it != have.end() ? it->second.folder : rp / (L"OldFeel_" + fs::path(p.folder).wstring());
         fs::remove_all(dst, ec);
         ec.clear();
-        fs::copy(packsDir / p.folder, dst, fs::copy_options::recursive, ec);
+        // a combined pack: its parts first, its own files (with the manifest) last, so a copy that broke off is done again
+        for (const auto& part : p.copies) {
+            if (!ec) fs::copy(packsDir / part, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+            std::error_code e2;
+            fs::remove(dst / L"manifest.json", e2);
+        }
+        if (!ec) fs::copy(packsDir / p.folder, dst, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        { std::error_code e2; fs::remove(dst / L"oldfeel_parts.txt", e2); }
         if (ec) return L"Importing pack " + fs::path(p.folder).wstring() + L" failed: " + std::wstring(ec.message().begin(), ec.message().end());
         if (imported) ++*imported;
     }
@@ -218,6 +254,30 @@ static std::wstring displayName(const std::string& utf8) {
     }
     size_t a = out.find_first_not_of(L" !"), b = out.find_last_not_of(L' ');
     return a == std::wstring::npos ? out : out.substr(a, b - a + 1);
+}
+
+std::vector<ActivePack> activePacks(const Profile& profile) {
+    fs::path shared = bedrockUsersDir() / L"Shared" / L"games" / L"com.mojang";
+    std::map<std::string, Installed> installed = installedPacks(shared / L"resource_packs");
+    for (auto& d : installedPacks(shared / L"development_resource_packs")) installed.insert(d);
+    std::set<std::string> ours = oldFeelPackIds();
+    std::vector<ActivePack> out;
+    for (const auto& e : readGlobalList(profile.pe / L"global_resource_packs.json")) {
+        auto it = installed.find(e.id);
+        if (it == installed.end()) continue;                  // built in, or from the Marketplace
+        ActivePack p;
+        std::string m = readFile(it->second.folder / L"manifest.json");
+        p.name = displayName(jsonString(m, "name", m.find("\"header\"")));
+        if (p.name.empty() || p.name == L"pack.name") p.name = it->second.folder.filename().wstring();
+        p.roots.push_back(it->second.folder);
+        std::string sub = jsonString(e.raw, "subpack");
+        std::error_code ec;
+        fs::path sp = it->second.folder / L"subpacks" / fs::path(std::u8string(sub.begin(), sub.end()));
+        if (!sub.empty() && fs::is_directory(sp, ec)) p.roots.push_back(sp);
+        p.ours = ours.count(e.id) || e.id == SKYFIX_UUID;
+        out.push_back(p);
+    }
+    return out;
 }
 
 // cubemap_<i> as .png, .jpg, .jpeg or .tga (old packs often use JPG)

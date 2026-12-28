@@ -23,6 +23,14 @@ struct Config {
     bool  cullEntities = false;       // work in progress: hooks the entity draw and only measures (game start)
     bool  fpsCounter = false;         // FPS counter in the game window's corner (live)
     bool  lowLatency = false;         // one frame in flight (waitable swap chain needs Play; D3D11 fallback live)
+    int   fpsCap = 0;                 // 0 off, -1 just under the refresh rate, -2 the refresh rate, else FPS (live)
+    bool  bgLimit = false;            // 30 FPS while another window is in front (live)
+    bool  steadyWifi = false;         // no background Wi-Fi search or power saving while the game runs (live)
+    bool  netCounter = false;         // router and internet ping, packet loss under the FPS counter (live)
+    bool  lightEffects = false;       // fewer particles, no rain or snow (live)
+    int   playResW = 0, playResH = 0; // screen resolution while the game runs, 0 = leave it (live)
+    bool  frameTimer = false;         // record where frame time goes (live)
+    bool  pcWatch = false;            // warn about downloads and a CPU that slows down (live)
     bool  vsyncOff = false;           // present without vsync, tearing allowed (uncaps FPS); live, but tearing needs Play
 };
 

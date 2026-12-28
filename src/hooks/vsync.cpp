@@ -17,6 +17,9 @@
 #include "hooks.h"
 #include "../overlay.h"
 #include "../perf.h"
+#include "../framelimit.h"
+#include "../frametimer.h"
+#include "../zonestats.h"
 
 namespace {
 
@@ -88,9 +91,12 @@ void deviceLatency(IDXGISwapChain* sc) {
 
 // after the game's Present: hold its next frame until the one just shown leaves the queue
 void afterPresent(IDXGISwapChain* sc) {
-    if (!g_cfg.lowLatency) return;
-    ScInfo i = info(sc);
-    if (i.ownWait && i.waitable) WaitForSingleObject(i.waitable, 50);
+    zones::Scope zone(ZONE_OLDFEEL_WAIT);
+    if (g_cfg.lowLatency) {
+        ScInfo i = info(sc);
+        if (i.ownWait && i.waitable) WaitForSingleObject(i.waitable, 50);
+    }
+    frameLimit();
 }
 
 // frames per second, logged for the first half minute after the game starts presenting
@@ -134,10 +140,16 @@ void adjustPresent(IDXGISwapChain* sc, UINT& sync, UINT& flags) {
 
 thread_local int t_depth = 0;          // dxgi may route Present through Present1: handle the outer call only
 
+template <class F> HRESULT timedPresent(bool time, F present) {   // for the frame timer
+    if (!time) return present();
+    zones::Scope zone(ZONE_PRESENT);
+    return present();
+}
+
 HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
     bool outer = t_depth++ == 0;
     if (outer) adjustPresent(sc, sync, flags);
-    HRESULT hr = oPresent(sc, sync, flags);
+    HRESULT hr = timedPresent(outer && !(flags & DXGI_PRESENT_TEST), [&] { return oPresent(sc, sync, flags); });
     t_depth--;
     if (outer && !(flags & DXGI_PRESENT_TEST)) afterPresent(sc);
     return hr;
@@ -146,7 +158,7 @@ HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
 HRESULT STDMETHODCALLTYPE hkPresent1(IDXGISwapChain1* sc, UINT sync, UINT flags, const DXGI_PRESENT_PARAMETERS* p) {
     bool outer = t_depth++ == 0;
     if (outer) adjustPresent(sc, sync, flags);
-    HRESULT hr = oPresent1(sc, sync, flags, p);
+    HRESULT hr = timedPresent(outer && !(flags & DXGI_PRESENT_TEST), [&] { return oPresent1(sc, sync, flags, p); });
     t_depth--;
     if (outer && !(flags & DXGI_PRESENT_TEST)) afterPresent(sc);
     return hr;

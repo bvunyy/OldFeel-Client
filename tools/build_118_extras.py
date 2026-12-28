@@ -80,7 +80,10 @@ for k in fogs:
     open(p, 'wb').write(layers.data(old[k]))
 print('sky_118: clouds +', len(fogs), 'fogs')
 
-# ---------- look_118 v1.2.0 ----------
+# ---------- look_118 v1.3.0 ----------
+# no armour: the pack sits above the player's own packs, so it would replace their armour with 1.18's
+for gone in ('textures/models/armor', 'textures/entity/horse2/armor'):
+    shutil.rmtree(os.path.join(look, gone), ignore_errors=True)
 shutil.rmtree(os.path.join(look, 'fogs'), ignore_errors=True)
 c = os.path.join(look, 'textures', 'environment', 'clouds.png')
 if os.path.exists(c): os.remove(c)
@@ -94,7 +97,7 @@ rot = rot.replace('variable.attack_body_rot_y', '(variable.attack_body_rot_y * 0
 tp['animations']['animation.player.attack.rotations'] = json.loads(rot)
 json.dump(tp, open(tp_path, 'w', encoding='utf-8'), indent=2)
 m = json.load(open(os.path.join(look, 'manifest.json'), encoding='utf-8'))
-m['header']['version'] = m['modules'][0]['version'] = [1, 2, 0]
-m['header']['description'] = '1.18.2 textures where Mojang redrew them since (252), 1.18 crit / totem / item-break particles, 1.18 third-person movement animations and attack twist. Visual only. (Fog and clouds: the 1.18 sky pack.)'
+m['header']['version'] = m['modules'][0]['version'] = [1, 3, 0]
+m['header']['description'] = '1.18.2 textures where Mojang redrew them since (246, not armour: that stays the player\'s own), 1.18 crit / totem / item-break particles, 1.18 third-person movement animations and attack twist. Visual only. (Fog and clouds: the 1.18 sky pack.)'
 write_json(os.path.join(look, 'manifest.json'), m)
-print('look_118 -> 1.2.0, attack.rotations:', rot[:160])
+print('look_118 -> 1.3.0, attack.rotations:', rot[:160])
